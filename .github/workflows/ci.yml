@@ -54,7 +54,7 @@ jobs:
           if-no-files-found: ignore
 
       - name: Lighthouse budget (best effort)
-        uses: treosh/lighthouse-ci-action@v12
+        uses: treosh/lighthouse-ci-action@v13
         with:
           urls: |
             http://localhost:8080/timeline.html
