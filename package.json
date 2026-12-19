@@ -6,7 +6,7 @@
   "main": "timeline.html",
   "scripts": {
     "start": "node scripts/serve.js",
-    "test:unit": "node --test tests/unit/",
+    "test:unit": "node --test tests/unit/*.test.js",
     "test:e2e": "node tests/selenium.js",
     "test": "npm run test:unit && npm run test:e2e && npm run test:mobile",
     "test:mobile": "node tests/mobile.js",
