@@ -34,11 +34,11 @@ open timeline.html            # macOS
 xdg-open timeline.html        # Linux
 
 # or serve it (enables installable/offline PWA mode)
-npm install                   # only needed if you want the test suite
-npm start                     # → http://localhost:8765/timeline.html
+npm ci                        # install dependencies
+npm start                     # runs scripts/serve.js → http://localhost:8765/timeline.html
 ```
 
-No build step. Three source files, one of them an SVG.
+No heavy build step. Core app architecture consists of `timeline.html` (markup, styles, and interaction glue), `timeline-core.js` (pure math, layout algorithms, data, and i18n logic), `sw.js` (service worker), `manifest.webmanifest`, and supporting assets.
 
 ## How to explore
 
@@ -56,7 +56,7 @@ No build step. Three source files, one of them an SVG.
 | **Legend chips** | Click to jump to the era; hover for a two-sentence explainer; keyboard-activatable |
 | **Deep time / Civilization / Powers / Future** | Switch scale modes (the whole chart re-lays-out) |
 | **▶ Take the tour** | Auto-play the whole story, event by event, ~6 s each |
-| **🧩 Riddles** | 14 hand-authored clue sets — guess the event from its clues |
+| **🧩 Riddles** | Hand-authored clue sets — guess the event from its clues |
 | **🎓 Quiz** | "Which happened first?" / "Which is oldest?" generated from the data |
 | **🔤 Glossary** | Every term a curious kid might ask about, from *banded iron* to *three-axis control* |
 | **📘 Packs** | Multi-page printable worksheets per era |
@@ -67,7 +67,7 @@ No build step. Three source files, one of them an SVG.
 
 <p align="center">
   <img src="docs/screenshots/civilization-mode.jpg" width="720" alt="Civilization mode: Agriculture, Writing, Rome and the modern world spread across the line"/>
-  <br/><em>Civilization zoom: 24 events from farming to the internet — the last 12,000 years finally legible.</em>
+  <br/><em>Civilization zoom: events from farming to the internet — the last 12,000 years finally legible.</em>
 </p>
 
 ---
@@ -84,174 +84,88 @@ Every milestone is written at **three depths**, because nobody learns in one tem
 
 Then each panel adds:
 
-- **🖼 A real photograph or illustration** (77 local images, sourced and credited, lazy-loaded, graceful offline fallback) — the K-Pg boundary layer, Buzz Aldrin's bootprints, living stromatolites, Göbekli Tepe's pillars…
-- **🔤 Words to know** — glossary terms found *in that event's text* become hover-chips with a one-line definition; a full 🔤_modal_ lists all 26.
+- **🖼 A real photograph or illustration** (77 local cached event images, sourced and credited via `scripts/image-manifest.json` and `docs/IMAGE-LICENSES.md`, lazy-loaded, graceful offline fallback, plus `credits.html`)
+- **🔤 Words to know** — glossary terms found *in that event's text* become hover-chips with a one-line definition; a full glossary modal lists all definitions.
 - **🔗 Read more** — one trusted Wikipedia article per milestone.
-- **🔗 See also** — cross-references to related events (85 link entries).
+- **🔗 See also** — cross-references to related events.
 - **A time chip tinted in the event's own colour**, so you always know *where* in the spectrum you are.
-- **Progress badge** — "N / 101 read" tracks your journey through localStorage.
-
-## What's inside — the complete feature list
-
-**Exploration & scale**
-
-- ✅ Horizontal number line, ~3.5 screen-widths, smooth scroll
-- ✅ Logarithmic-calibrated distance between events ("space bends but never lies")
-- ✅ Four scale modes: **Deep time** (13.8 Bya) · **Civilization** (12 kya → today) · **Powers** (5 kya → today) · **Future** (2026 → 2100)
-- ✅ Event-coloured **spectrum** painted along the number line itself
-- ✅ Tier-staggered labels with collision detection (labels cascade upward, never jumble) — re-staggered on every resize because the scale is window-relative
-- ✅ 10 **era families**, each event getting a unique shade that still reads as its family (+ a clickable legend with era explainer tooltips, and a full-bleed background **wash** tinted by the events in your current view)
-
-**Interaction**
-
-- ✅ Hover → preview panel; click → pin; move away → close (with a 120 ms grace so you can slide into the panel)
-- ✅ Prev/next stepping with smooth scroll-to-center
-- ✅ Full keyboard support (arrows, Enter, Esc) and focusable markers with ARIA labels
-- ✅ Search with live results + jump; guided story tour; era legend jumps
-- ✅ Reduced-motion media query respected
-- ✅ Wheel zoom 0.35×–4× (cursor-anchored, pinch, double-click, keyboard +/-, slider)
-- ✅ Click-to-reset zoom (click the % readout)
-
-**Education**
-
-- ✅ Three reading levels per event (kid / story / nerd)
-- ✅ 💡 Fun fact per event, in kid-voice
-- ✅ Words-to-know glossary chips per event + a global glossary modal (26 terms, cross-checked by unit tests)
-- ✅ Real imagery per event (77 local images, sourced and credited)
-- ✅ "Read more" links to a canonical reference for every milestone
-- ✅ "See also" cross-references to related events (85 link entries)
-- ✅ Era explainers — what a whole epoch means before you zoom into it
-- ✅ 🧩 Riddle mode (14 riddles) + 🎓 Quiz mode (generated from data)
-- ✅ ▶ Guided tour (auto-advance, narrated)
-- ✅ 📖 Story reader (full-screen, large type, ⛶ fullscreen, narration)
-- ✅ 🔊 Web Speech narration (en/it voices, rate slider, optional ElevenLabs cloud)
-- ✅ 📚 Era classroom packs (multi-page printable worksheets)
-- ✅ 🖨 One-page handouts per milestone
-- ✅ 🔗 Permalinks (`#event=…&mode=…`)
-- ✅ 🌍 i18n (English + Italian UI)
-- ✅ 🏷 Curriculum tags (12 subjects) + filter chips
-- ✅ 📊 Progress tracking (localStorage: "N / 101 read")
-- ✅ 🎯 Multiple viewpoints / lens toggle (Scientific, Religious, Indigenous, Chinese, Islamic)
-- ✅ ⏩ Timeline of the future (7 events, 2026–2100)
-
-**Engineering / ship-ability**
-
-- ✅ PWA: installable (`manifest.webmanifest` + SVG icon), service-worker cached shell **and all 77 images** (verified) → works fully offline after one visit
-- ✅ Never caches failed responses (rate-limit 429 poisoning and error-image caching are guarded)
-- ✅ Zero-dependency runtime; no build step; single-page
-- ✅ **70 unit tests** over the extracted pure core (data, scale math, colour algorithms, format tiers, layout algorithm, glossary matching, quiz/slug, tech-debt structural invariants, i18n)
-- ✅ **21-check Selenium E2E suite** in real Chrome (shell, panel, images, glossary, search, legend, zoom, arrows, keyboard, tour, close, PWA caches, console cleanliness, a11y)
-- ✅ Hotlinked images use `Special:FilePath` (handles any original size), `referrerpolicy="no-referrer"`, `loading="lazy"`
-- ✅ **Local image pipeline**: all images downloaded, resized to 700px, optimized — no runtime Wikimedia dependency
-- ✅ Geographic coordinates on 61 events
-- ✅ "See also" cross-references (85 link entries)
-
-**Roadmap** (designed for, not yet built — every one is small against the current architecture)
-
-- ✅ Quiz modes: order quiz, image quiz, era quiz + teacher mode with CSV export
-- ✅ Printable teacher packs (multi-page worksheet per era) + one-page handouts
-- ✅ Shareable permalinks via URL hash sync + iframe embeds
-- ✅ Curriculum tagging: each event mapped to subject units, filterable
-- 🔶 i18n content (UI in English + Italian; ~8 events translated, 400+ to go)
-- ✅ Audio narration polish (speed slider, ElevenLabs cloud voice, deep-dive narration)
-- ✅ Map view (offline SVG world, 342 geocoded events; cosmic events intentionally unmapped)
-- ✅ Comparison tool (two eras side by side: counts, spans, bookends, avg gaps)
-- 🔜 Admin edit mode (`?edit=1` for adding events in-browser)
-- 🔶 Split files (timeline.js extracted; style.css still inline)
-- ✅ Image pipeline (local `img/` cache + runtime caching; 428/428 events pictured)
-- ❌ Analytics (rejected: conflicts with the no-cookies, no-tracking stance)
-- 🔜 Feedback widget ("Was this event's description helpful?")
-- ✅ Multiple viewpoints / "lens" toggle (scientific, religious, indigenous, chinese, islamic)
-- ✅ Timeline of the future (to 2100)
-- ✅ Progress tracking (read counter + badge)
-- ✅ "See also" links
-- ✅ Multiple images per event (gallery thumbnails swap the strip photo)
+- **Progress badge** — tracks your journey through localStorage.
 
 ## Project structure
 
 ```
 ├── timeline.html            # the app: markup, styles, interaction glue
 ├── timeline-core.js         # pure data & logic — no DOM, fully unit-tested
-│   ├── MILESTONES           #   428 events × { era, kid, fun, summary, deep[3-5], yearsAgo, coords, seeAlso, perspectives }
+│   ├── MILESTONES           #   428 events × { era, kid, fun, summary, deep, yearsAgo, coords, seeAlso, perspectives }
 │   ├── EVENT_COLORS         #   per-event shades computed inside era hue families
-│   ├── fracFor(ya, max)     #   log-scale position, mode-aware (null = off-scale)
-│   ├── formatTime/formatShort
+│   ├── fracFor(ya, max)     #   log-scale position, mode-aware
 │   ├── assignTiers(items,g) #   the label-cascade algorithm, as a pure function
-│   ├── glossaryTermsFor(text)
-│   ├── makeQuiz(count, rng, filter)  #   seeded classroom quiz generator (pure)
-│   ├── makeRiddleGame(count, rng)    #   14 hand-authored riddles
-│   ├── scoreVoice(v, lang)  #   voice quality scoring for TTS
-│   ├── slugify(title)       #   permalink slugs
-│   ├── visibleInCivilization(m) #   civilization view membership
-│   ├── CURRICULUM_TAGS      #   12-subject taxonomy
-│   ├── curriculumTagsFor(m) #   per-event tag assignment
 │   └── ERA_INFO / LEARN_MORE / GLOSSARY / STRINGS (en+it)
 ├── sw.js                    # service worker (app shell + image runtime cache)
 ├── manifest.webmanifest     # install metadata
 ├── icon.svg                 # PWA icon (five coloured eras on the line)
-├── img/                     # 77 event images (downloaded, resized, optimized locally)
+├── credits.html             # central image credits audit page
+├── img/                     # 77 event images (downloaded, resized, optimized locally via scripts/download-images.sh)
 ├── scripts/
-│   ├── download-images.sh   # image pipeline: download + resize + optimize
-│   └── serve.js             # zero-dep static server (correct MIME, safe paths)
+│   ├── download-images.sh   # image pipeline script
+│   ├── image-manifest.json  # image metadata and Wikimedia sources
+│   └── serve.js             # zero-dep static server (node scripts/serve.js)
 ├── tests/
-│   ├── unit/                # node --test suite: data, scale, colors, format,
-│   │                        # tiers, glossary, quiz/slug, riddle, tags, debt, page-shape
-│   └── selenium.js          # 21-check real-Chrome E2E run
+│   ├── unit/                # 82 Node unit tests (`npm run test:unit`)
+│   ├── selenium.js          # desktop checks and visual regression (`npm run test:e2e`)
+│   └── mobile.js            # phone-viewport checks (`npm run test:mobile`)
 ├── docs/
-│   ├── screenshots/         # pictures for this README
-│   ├── ROADMAP.md           # v1.1 → v1.3 with checkmarks
-│   └── TECH-DEBT.md         # board of cleaned items + queued items
+│   ├── CHECKS.md            # lint, check gates, security model, and CI documentation
+│   ├── MOBILE.md            # mobile PWA design and Capacitor wrapping guide
+│   ├── IMAGE-LICENSES.md    # licensing audit report for images
+│   ├── ROADMAP.md           # version milestones and checkmarks
+│   └── TECH-DEBT.md         # maintenance history and tech debt board
 └── README.md
 ```
 
-## Test it
+## Test it & Quality Gates
 
 ```bash
-npm install          # pulls selenium-webdriver (Selenium Manager auto-fetches ChromeDriver)
-npm run check        # everything: lint + secrets + audit + all tests
-npm test             # unit tests + headless Chrome E2E + phone-viewport checks
-npm run test:unit    # just the unit tests
-npm run test:e2e     # just the browser walk-through
-SELENIUM_HEADLESS=0 npm run test:e2e   # watch Chrome drive the page
-npm run lint         # ESLint, zero-tolerance (see docs/CHECKS.md)
+npm ci                        # pull dev dependencies (selenium-webdriver, eslint, etc.)
+npm run check                 # runs lint + secrets + audit + all tests
+npm test                      # unit tests + headless Chrome E2E + phone-viewport checks
+npm run test:unit             # just the 82 Node unit tests (tests/unit/)
+npm run test:e2e              # desktop checks and visual regression (tests/selenium.js)
+npm run test:mobile           # mobile phone-viewport checks (tests/mobile.js)
+npm run lint                  # ESLint, zero-tolerance (see docs/CHECKS.md)
+npm run secrets               # scan for leaked credentials (scripts/scan-secrets.js)
+npm run audit                 # npm audit failing only on high/critical vulnerabilities
 ```
 
-**E2E coverage (45 checks):** shell & content counts → visual regression → hover → three-level panel → image strip layout → label click → before/now/after story strip → glossary + 26-term modal → search jump → map view (dots, dot-click, Esc/backdrop) → era legend jump → zoom modes + gradient rebuild → ‹ › stepping → keyboard navigation → tour → panel close → service worker + cache → standard quiz → teacher quiz + CSV export → order quiz → image quiz → riddles → packs + worksheet → lens toggle → embed mode → powers/future filters → progress journal → keyboard zoom → settings + rate → narrate toggle → credits page → a11y dialogs → console clean.
+## CI Checks (`.github/workflows/ci.yml`)
 
-## Design notes (the fun part)
+The GitHub Actions CI pipeline runs on pushes and pull requests to `main`:
+- **Unit tests (`npm run test:unit`)**: runs all 82 unit tests (blocking).
+- **Lint (`npm run lint`)**: ESLint over all JS files, zero warnings/errors allowed (blocking).
+- **Secret scan (`npm run secrets`)**: runs `scripts/scan-secrets.js` to ensure no credentials are committed (blocking).
+- **Dependency audit (`npm run audit`)**: checks for high/critical vulnerabilities (blocking).
+- **End-to-end (`npm run test:e2e`)**: runs Selenium E2E desktop checks in headless Chrome (`continue-on-error: true`).
+- **Mobile viewport (`npm run test:mobile`)**: runs phone-viewport checks (`continue-on-error: true`).
+- **Artifacts & Lighthouse**: uploads screenshot artifacts and runs a Lighthouse budget check (`continue-on-error: true`).
 
-**Bending time honestly.** Position on the line is `1 − log₁₀(age + 1) / log₁₀(maxAge + 1)`. This keeps *relative* comparison true (a factor-of-two age difference looks like the same factor at any point on the line) while making the busy last 0.01% of cosmic history occupy a meaningful slice of screen.
+## Deployment
 
-**One colour family per era.** Ten era hues (violet→indigo→orange→green→pink→gold→cyan→white→lavender→red). Each event inside a family gets a small deterministic hue offset — `base + (i − center) × spread` — so a family reads like a family from afar but every dot is distinguishable up close. Markers, glows, panel stems, time chips, spectrum stops and background wash all derive from that single colour, so **selection turns the entire UI the hue of that moment in time**.
+Pushes to `main` (and manual triggers) run `.github/workflows/deploy.yml`:
+1. Installs dependencies (`npm ci`) and runs unit tests (`npm run test:unit`) to gate deployment.
+2. Builds the `_site` staging directory with app assets (`timeline.html`, `timeline-core.js`, `timeline.js`, `sw.js`, `manifest.webmanifest`, `icon.svg`, `credits.html`, `sitemap.xml`, `robots.txt`, `img/`, `docs/`) plus a `.nojekyll` file.
+3. Deploys to **GitHub Pages**: [https://greg-2600.github.io/when-what/timeline.html](https://greg-2600.github.io/when-what/timeline.html).
 
-**Labels that never collide.** `assignTiers` is a pure greedy function: sort boxes left→right, drop each into the lowest tier whose row has no overlap (8 px padding), cap at tier 7. On screen it's the staircase you see in crowded stretches like the early universe.
+## Image Tooling & Credits
 
-**A wash that breathes.** Three giant blurred blobs painted in `hsl(... / 0.16)` hang over the deepest colour in view. As you scroll, the blobs re-target the events nearest the centre of your screen — the whole page slowly exhales from violet to green to blue as you travel.
-
-**Offline by design.** The service worker installs the app shell, then the page funnels *every* event image through one sequential warm-up fetch so the runtime cache fills at a polite pace (never hammering Wikimedia). Origins outside the map (`wikimedia.org`, `wikipedia.org`) are intercepted and cache-first; everything else passes through. A deletion sweep clears only caches of past versions on activate.
-
-## Accessibility
-
-- Focusable markers with descriptive `aria-label`s (event name + human-readable age)
-- Panels reachable & operable entirely by keyboard
-- `role="dialog"` semantics on interactive dots
-- Honours `prefers-reduced-motion` (transitions and animations disabled)
-- Colour is never the only channel: every marker carries a text label with the era's short timecode
-- `:focus-visible` outlines on every interactive element
-- Esc closes every modal and the reader
-
-## Data & sources
-
-Milestone content is our own writing (three levels per event), fact-checked against canonical references, with a **"Read more"** link to the relevant Wikipedia article. All images are sourced from Wikimedia Commons with attribution in their captions. Ancient dates are the commonly cited scientific estimates; treat them as the range of consensus, not gospel — several events (early life, galaxy formation) have live debates, and the "nerd-level" bullets say exactly that.
+- **Pipeline**: `scripts/download-images.sh` downloads, resizes (max 700px wide), and optimizes event images into `img/` based on `scripts/image-manifest.json`.
+- **Auditing & Credits**: `docs/IMAGE-LICENSES.md` lists licensing audits for all 77 images, and `credits.html` presents full attributions for users within the app.
 
 ## Contributing an event
 
-1. Add an entry to `MILESTONES` in `timeline-core.js` (the unit tests will demand kid/fun/summary/deep + a `LEARN_MORE` entry).
-2. Add a matching image entry to `EVENT_MEDIA` in `timeline.js` and a `LEARN_MORE` slug.
-3. Run `npm run check` — lint, secrets, audit and the suite will reject anything out of order, under-sized, colourless, unlinked or insecure. See `docs/CHECKS.md` for the full gate list.
+1. Add an entry to `MILESTONES` in `timeline-core.js` (unit tests enforce schema and content length).
+2. Add a matching image entry in `scripts/image-manifest.json` / `EVENT_MEDIA` in `timeline.js` and a `LEARN_MORE` link.
+3. Run `npm run check` to verify lint, secrets, audit, and all 82 unit tests. See `docs/CHECKS.md` for details.
 
 ---
-
-*The whole story, in one straight line, at three speeds — because a timeline is the only map where "you are here" can be anywhere from a particle of hydrogen to the last 12,000 years of a curious species.*
 
 **MIT licensed · images © their listed sources via Wikimedia Commons**
