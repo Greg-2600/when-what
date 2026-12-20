@@ -1,0 +1,16 @@
+---
+# yamllint configuration for when-what (CI: .github/workflows/ci.yml, static-checks job).
+#
+# We lint with yamllint's DEFAULT ruleset — no rule is disabled. The only
+# deviation is a larger line-length allowance: SHA-pinned GitHub Action
+# references are unavoidably long, e.g.
+#   uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf  # v5.0.1
+# (~90+ chars). The 137-character `cp` line that used to live in deploy.yml
+# still fails this limit; it was fixed by wrapping the command, not by
+# disabling the rule.
+extends: default
+
+rules:
+  line-length:
+    max: 100
+    level: error
