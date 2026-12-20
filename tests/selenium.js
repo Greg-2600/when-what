@@ -34,6 +34,11 @@ async function main() {
   }
   options.addArguments("--no-first-run");
   options.addArguments("--disable-search-engine-choice-screen");
+  // Containerized/CI environments often disable unprivileged user namespaces,
+  // which makes Chrome's sandbox unusable. These flags keep headless runs
+  // working everywhere; rendering (and the pixel baseline) is unaffected.
+  options.addArguments("--no-sandbox");
+  options.addArguments("--disable-dev-shm-usage");
 
   const driver = await new Builder().forBrowser("chrome").setChromeOptions(options).build();
   const waitLoad = (ms = 800) => driver.sleep(ms);
@@ -552,7 +557,8 @@ async function main() {
     // ── 16d. A11y debt: dialog roles, Escape closes, keyboard legend ─
     const dialogCount = await driver.executeScript(
       "return [...document.querySelectorAll('[role=dialog]')].length");
-    assert.equal(dialogCount, 9, "9 modals carry role=dialog (incl. compare, map, settings, teacher quiz, order quiz)");
+    // 10 = the nine glossary-modal overlays + the full-screen story reader.
+    assert.equal(dialogCount, 10, "10 overlays carry role=dialog (incl. compare, map, settings, teacher quiz, order quiz, reader)");
 
     /* Escape closes the quiz */
     await driver.executeScript("document.getElementById('quiz-btn').click()");
@@ -573,7 +579,7 @@ async function main() {
     const keyboardLegend = await driver.executeScript(
       "return !!document.querySelector('.legend .chip[role=button][tabindex]')");
     assert.equal(keyboardLegend, true, "legend chips keyboard-focusable");
-    ok("a11y: 9 dialogs, Esc closes quiz/reader, keyboard legend chips");
+    ok("a11y: 10 dialogs, Esc closes quiz/reader, keyboard legend chips");
 
     // ── 16f. Teacher quiz + CSV export ───────────────────────────────
     await driver.executeScript("document.getElementById('teacher-quiz-btn').click()");
