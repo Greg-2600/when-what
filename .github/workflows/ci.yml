@@ -1,19 +1,25 @@
+---
 name: CI
 
-on:
+"on":
   push:
     branches: [main]
   pull_request:
     branches: [main]
+
+permissions:
+  contents: read
 
 jobs:
   unit-and-e2e:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
 
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v7.2.0
         with:
           node-version: 20
           cache: npm
@@ -23,6 +29,9 @@ jobs:
 
       - name: Unit tests
         run: npm run test:unit
+
+      - name: Unit tests with coverage (Node built-in, no new deps)
+        run: node --test --experimental-test-coverage tests/unit/*.test.js
 
       - name: Lint (ESLint, zero-tolerance)
         run: npm run lint
@@ -47,17 +56,70 @@ jobs:
 
       - name: Upload visual-regression artifacts
         if: always()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: visual-regression
           path: tests/screenshots/
           if-no-files-found: ignore
 
       - name: Lighthouse budget (best effort)
-        uses: treosh/lighthouse-ci-action@v13
+        uses: treosh/lighthouse-ci-action@f7fbad214a576787230bb9581f4137bc3cbef008  # 13.9.0
         with:
           urls: |
             http://localhost:8080/timeline.html
           startServerCommand: npx http-server . -p 8080 -s
           budgetPath: ./.lighthouse-budget.json
         continue-on-error: true
+
+  gitleaks:
+    name: Secret scan (gitleaks, full git history)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Gitleaks (full history; the npm run secrets step stays as well)
+        uses: gitleaks/gitleaks-action@e0c47f4f8be36e29cdc102c57e68cb5cbf0e8d1e  # v3.0.0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  static-checks:
+    name: JSON, YAML, workflows, shell
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Validate every tracked JSON file (+ manifest.webmanifest)
+        run: |
+          git ls-files -z -- '*.json' | xargs -0 -r jq empty
+          jq empty manifest.webmanifest
+          echo "All tracked JSON files parse cleanly."
+
+      - name: Install yamllint and actionlint
+        run: |
+          python3 -m venv /tmp/yamllint-venv
+          /tmp/yamllint-venv/bin/pip install --quiet yamllint
+          ACTIONLINT_VERSION=1.7.7
+          ACTIONLINT_BASE="https://github.com/rhysd/actionlint/releases/download"
+          ACTIONLINT_FILE="actionlint_${ACTIONLINT_VERSION}_linux_amd64.tar.gz"
+          curl -sSfL -o /tmp/actionlint.tar.gz \
+            "${ACTIONLINT_BASE}/v${ACTIONLINT_VERSION}/${ACTIONLINT_FILE}"
+          tar -xzf /tmp/actionlint.tar.gz -C /tmp actionlint
+
+      - name: YAML lint (yamllint, default ruleset)
+        run: |
+          git ls-files -z -- '*.yml' '*.yaml' |
+            xargs -0 -r /tmp/yamllint-venv/bin/yamllint
+
+      - name: Workflow lint (actionlint)
+        run: /tmp/actionlint
+
+      - name: Shell lint (shellcheck)
+        run: |
+          git ls-files -z -- '*.sh' | xargs -0 -r shellcheck

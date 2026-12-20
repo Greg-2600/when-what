@@ -44,3 +44,18 @@ To add an exception, prefer fixing the code. If a rule truly can't apply, use a 
 ## CI (`.github/workflows/ci.yml`)
 
 Push/PR runs: unit tests (`npm run test:unit`) → lint (`npm run lint`, blocking) → secret scan (`npm run secrets`, blocking) → dependency audit (`npm run audit`, blocking on high/critical) → e2e (`tests/selenium.js`, continue-on-error) → mobile viewport checks (`tests/mobile.js`, continue-on-error) → screenshot artifacts upload → Lighthouse budget (advisory). Deploy to GitHub Pages (`.github/workflows/deploy.yml`) runs on push to `main` after unit tests pass and building `_site`.
+
+## Uniform CI checks (belt and suspenders)
+
+Owner-approved 2026-12-18: on top of the gates above, CI now also runs these, all blocking:
+
+| Check | Where | Notes |
+|---|---|---|
+| gitleaks secret scan, full git history | `ci.yml` → `gitleaks` job | checkout with `fetch-depth: 0`; the `npm run secrets` step is kept |
+| CodeQL (`javascript-typescript`) | `codeql.yml` | push/PR + weekly schedule |
+| JSON validation | `ci.yml` → `static-checks` job | `jq empty` over every tracked `*.json` plus `manifest.webmanifest` |
+| yamllint + actionlint | `ci.yml` → `static-checks` job | every tracked YAML file; yamllint runs its default ruleset — `.yamllint.yaml` only raises line-length to 100 because SHA-pinned `uses:` lines are unavoidably ~90+ chars |
+| shellcheck | `ci.yml` → `static-checks` job | every tracked `*.sh` |
+| unit-test coverage | `ci.yml` → `unit-and-e2e` job | Node built-in `--experimental-test-coverage`, no new npm dependencies |
+
+Every GitHub Action in every workflow is pinned to a full commit SHA with a version comment, and `ci.yml` sets a top-level `permissions: contents: read`.
