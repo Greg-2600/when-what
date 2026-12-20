@@ -391,11 +391,11 @@ const EVENT_MEDIA = {
   },
   "Jupiter's Moons": {
     caption: "Jupiter and its four Galilean moons (NASA)",
-    file: "Jupiter_and_the_Galilean_satellites.jpg",
+    file: "Jupiter and Galilean moons.jpg",
   },
   "Saturn's Titan": {
     caption: "Titan in natural colour (NASA/Cassini)",
-    file: "Titan_in_natural_color.jpg",
+    file: "Titan in true color by Kevin M. Gill.jpg",
   },
   "The Cambrian Explosion": {
     caption: "A trilobite fossil from the Cambrian period",
@@ -422,12 +422,12 @@ const EVENT_MEDIA = {
     file: "Homo_erectus.jpg",
   },
   "Neanderthals": {
-    caption: "A Neanderthal skull",
-    file: "Neanderthal.jpg",
+    caption: "A Neanderthal reconstruction at the Natural History Museum, London",
+    file: "Neanderthal man reconstruction, Natural History Museum, London.jpg",
   },
   "The Wheel": {
-    caption: "An ancient solid wooden wheel",
-    file: "Bronze_Age_wheel.jpg",
+    caption: "The Ljubljana Marshes wooden wheel with axle",
+    file: "Ljubljana Marshes Wheel with axle (oldest wooden wheel yet discovered).jpg",
   },
   "Darwin Publishes Origin of Species": {
     caption: "Charles Darwin",
@@ -435,7 +435,7 @@ const EVENT_MEDIA = {
   },
   "Einstein's Miracle Year": {
     caption: "Albert Einstein, 1921",
-    file: "Einstein_1921.jpg",
+    file: "Albert Einstein 1921 by F Schmutzer.jpg",
   },
   "Marie Curie": {
     caption: "Marie Curie in her laboratory",
@@ -447,7 +447,7 @@ const EVENT_MEDIA = {
   },
   "Gagarin Orbits Earth": {
     caption: "Yuri Gagarin, first human in space",
-    file: "Yuri_Gagarin.jpg",
+    file: "Yuri Gagarin (1961) - Restoration.jpg",
   },
   "The Space Shuttle": {
     caption: "Space Shuttle Columbia launch",
@@ -473,8 +473,8 @@ const EVENT_MEDIA = {
     file: "World_War_I.jpg",
   },
   "World War II": {
-    caption: "Allied troops on D-Day",
-    file: "World_War_II.jpg",
+    caption: "Allied troops on D-Day / World War II montage",
+    file: "World War II collage.jpg",
   },
   "The Cold War": {
     caption: "Berlin Wall, symbol of the Cold War",
@@ -486,7 +486,7 @@ const EVENT_MEDIA = {
   },
   "Paris Agreement": {
     caption: "Paris Agreement signing, 2015",
-    file: "Paris_Agreement.jpg",
+    file: "Paris Agreement (23079789663).jpg",
   },
   "CRISPR Gene Editing": {
     caption: "CRISPR-Cas9 gene editing",
@@ -494,7 +494,7 @@ const EVENT_MEDIA = {
   },
   "ChatGPT and the AI Revolution": {
     caption: "Artificial intelligence concept",
-    file: "Artificial_intelligence.jpg",
+    file: "Organization of a biological brain and a perceptron.png",
   },
   "Cosmic Inflation": {
     caption: "Artist's impression of cosmic inflation",
@@ -1448,7 +1448,7 @@ const EVENT_MEDIA = {
   },
   "Fiber Optics": {
     caption: "Fiber optic cables",
-    file: "Fiber.jpg",
+    file: "Fujikura optic fiber at Science Museum.jpg",
   },
   "The CT Scanner": {
     caption: "A CT scanner",
