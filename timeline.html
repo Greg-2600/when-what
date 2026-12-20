@@ -24,6 +24,19 @@
 
   * { box-sizing: border-box; }
 
+  /* Visually hidden, but read by screen readers */
+  .sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+    border: 0;
+  }
+
   /* Shown only when timeline.js fails to load (it hides this on boot) */
   /* Shown only when timeline.js fails to load (it removes this on boot).
      Fixed overlay so it can never shift layout while loading. */
@@ -603,6 +616,7 @@ body > #bottom-strip, body > .site-footer { flex: none; }
   .map-dot { cursor: pointer; stroke: #0b1020; stroke-width: 1; }
   .map-dot:hover { r: 8; }
   .map-dot.selected { stroke: #fff; stroke-width: 2; }
+  .map-dot:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
   .reader-inner { max-width: 860px; padding: 3rem 2.5rem; position: relative; }
   .reader-time { color: var(--muted); letter-spacing: 0.12em; text-transform: uppercase; font-size: 0.85rem; margin-bottom: 1rem; }
@@ -718,8 +732,10 @@ body > #bottom-strip, body > .site-footer { flex: none; }
   }
 
   /* The track itself never shows a focus ring (it would frame the whole
-     timeline); markers, labels and controls keep their own outlines. */
+     timeline); markers, labels and controls keep their own outlines.
+     A subtle inner ring still marks keyboard focus on the track. */
   .track:focus { outline: none; }
+  .track:focus-visible { box-shadow: inset 0 0 0 2px var(--accent-dim); }
 
   /* Keyboard focus outlines */
   .marker:focus-visible,
@@ -769,7 +785,7 @@ body > #bottom-strip, body > .site-footer { flex: none; }
     color: var(--muted);
     pointer-events: auto;
     cursor: pointer;
-    opacity: 0.75;
+    opacity: 0.9; /* keep blended text at ≥ 4.5:1 (WCAG AA) */
     transition: opacity 0.2s ease, color 0.2s ease;
     border-left: 2px solid var(--dot);
     padding-left: 6px;
@@ -822,6 +838,10 @@ body > #bottom-strip, body > .site-footer { flex: none; }
   .panel.open {
     transform: translateY(0);
   }
+
+  /* Focus target after keyboard activation — the opening panel is the
+     visible indication, so no outline is painted on the container. */
+  .panel:focus { outline: none; }
 
   .panel::before {
     content: "";
@@ -1175,6 +1195,7 @@ body > #bottom-strip, body > .site-footer { flex: none; }
 <header>
   <div class="header-row">
     <div class="header-title">
+      <h1 class="sr-only">Cosmic Timeline — Big Bang to Modern Era</h1>
     </div>
     <div class="header-controls">
       <span id="progress-badge" style="font-size: 0.72rem; color: var(--muted); letter-spacing: 0.04em; white-space: nowrap;" title="Events you have read">0 / 428 read</span>
@@ -1190,14 +1211,14 @@ body > #bottom-strip, body > .site-footer { flex: none; }
         <option value="it">IT</option>
       </select>
       <div class="controls">
-        <button class="seg on" id="mode-deep" type="button" data-i18n="modeDeep">Deep time</button>
-        <button class="seg" id="mode-human" type="button" data-i18n="modeCiv">Civilization</button>
-        <button class="seg" id="mode-powers" type="button" title="World superpowers and their large events" data-i18n="modePowers">Powers</button>
-        <button class="seg" id="mode-future" type="button" title="The future: 2026-2100">Future</button>
-        <button class="seg" id="zoom-out" type="button" title="Zoom out (mouse wheel too)">➖</button>
+        <button class="seg on" id="mode-deep" type="button" aria-pressed="true" data-i18n="modeDeep">Deep time</button>
+        <button class="seg" id="mode-human" type="button" aria-pressed="false" data-i18n="modeCiv">Civilization</button>
+        <button class="seg" id="mode-powers" type="button" aria-pressed="false" title="World superpowers and their large events" data-i18n="modePowers">Powers</button>
+        <button class="seg" id="mode-future" type="button" aria-pressed="false" title="The future: 2026-2100">Future</button>
+        <button class="seg" id="zoom-out" type="button" aria-label="Zoom out" title="Zoom out (mouse wheel too)">➖</button>
         <input id="zoom-slider" type="range" min="35" max="400" value="100" step="1" aria-label="Zoom level" title="Zoom level" style="width:80px;" />
-        <span id="zoom-val" class="zoom-val" title="Zoom level" style="font-size:0.75rem; color: var(--muted); min-width: 2.6rem; text-align:center;">100%</span>
-        <button class="seg" id="zoom-in" type="button" title="Zoom in (mouse wheel too)">➕</button>
+        <span id="zoom-val" class="zoom-val" role="button" tabindex="0" aria-label="Reset zoom to 100%" title="Zoom level" style="font-size:0.75rem; color: var(--muted); min-width: 2.6rem; text-align:center;">100%</span>
+        <button class="seg" id="zoom-in" type="button" aria-label="Zoom in" title="Zoom in (mouse wheel too)">➕</button>
         <details class="more-menu">
           <summary class="seg" style="cursor:pointer;list-style:none;">⋯ More</summary>
           <div class="more-menu-body">
@@ -1213,7 +1234,7 @@ body > #bottom-strip, body > .site-footer { flex: none; }
             <button class="seg" id="print-btn" type="button" title="Print a one-page handout for the selected event">🖨 Handout</button>
             <button class="seg" id="packs-btn" type="button" title="Multi-page classroom worksheet for an era">📘 Packs</button>
             <button class="seg" id="read-btn" type="button" title="Full-screen reading mode" data-i18n="btnRead">📖 Read</button>
-            <button class="seg" id="narrate-btn" type="button" title="Read the story aloud" data-i18n="btnNarrate">🔊 Narrate</button>
+            <button class="seg" id="narrate-btn" type="button" title="Read the story aloud" aria-pressed="false" data-i18n="btnNarrate">🔊 Narrate</button>
             <button class="seg" id="settings-btn" type="button" title="Audio settings">⚙️ Settings</button>
           </div>
         </details>
@@ -1223,29 +1244,29 @@ body > #bottom-strip, body > .site-footer { flex: none; }
 </header>
 
 <div class="legend-bar">
-  <div class="legend" id="legend" style="padding: 0.2rem 0; border: none; background: none; flex: 1;"></div>
+  <nav aria-label="Era legend" style="flex:1;display:flex;"><div class="legend" id="legend" style="padding: 0.2rem 0; border: none; background: none; flex: 1;"></div></nav>
   <div class="tagsrow" id="tags" style="padding: 0.2rem 0; border: none; background: none; flex: 1;"></div>
 </div>
 <div class="searchbar" style="padding: 0.3rem 1.5rem; gap: 0.5rem;">
-  <input id="search-input" type="search" placeholder="Search events — try “moon”, “oxygen”, “Rome”…" autocomplete="off" spellcheck="false" style="padding: 0.3rem 0.8rem; font-size: 0.85rem;" />
+  <input id="search-input" type="search" placeholder="Search events — try “moon”, “oxygen”, “Rome”…" autocomplete="off" spellcheck="false" aria-label="Search events" aria-expanded="false" aria-controls="search-results" style="padding: 0.3rem 0.8rem; font-size: 0.85rem;" />
   <div id="search-results" class="search-results" hidden></div>
 </div>
 
 
 
-<div class="glossary-modal" id="packs-modal" role="dialog" aria-modal="true" hidden>
+<div class="glossary-modal" id="packs-modal" role="dialog" aria-modal="true" aria-labelledby="packs-title" hidden>
   <div class="glossary-card packs-card">
     <button class="glossary-close" id="packs-close" aria-label="Close packs">✕</button>
-    <h2>📘 Era classroom packs</h2>
+    <h2 id="packs-title">📘 Era classroom packs</h2>
     <p class="gl-sub">Pick an era — we build a multi-page worksheet (stories, a timeline strip to fill in, discussion questions, words to know, an essay prompt) — then print or save as PDF.</p>
     <div id="packs-list" class="packs-list"></div>
   </div>
 </div>
 
-<div class="glossary-modal" id="riddles-modal" role="dialog" aria-modal="true" hidden>
+<div class="glossary-modal" id="riddles-modal" role="dialog" aria-modal="true" aria-labelledby="riddles-title" hidden>
   <div class="glossary-card quiz-card">
     <button class="glossary-close" id="riddles-close" aria-label="Close riddles">✕</button>
-    <h2>🧩 Riddles</h2>
+    <h2 id="riddles-title">🧩 Riddles</h2>
     <p class="gl-sub" id="riddles-progress">Riddle 1 of 5 · Score 0</p>
     <div class="quiz-questions" id="riddles-clues"></div>
     <div class="quiz-options" id="riddles-options"></div>
@@ -1254,10 +1275,10 @@ body > #bottom-strip, body > .site-footer { flex: none; }
   </div>
 </div>
 
-<div class="glossary-modal" id="quiz-modal" role="dialog" aria-modal="true" hidden>
+<div class="glossary-modal" id="quiz-modal" role="dialog" aria-modal="true" aria-labelledby="quiz-title" hidden>
   <div class="glossary-card quiz-card">
     <button class="glossary-close" id="quiz-close" aria-label="Close quiz">✕</button>
-    <h2>🎓 Which came first?</h2>
+    <h2 id="quiz-title">🎓 Which came first?</h2>
     <p class="gl-sub" id="quiz-progress">Question 1 of 5 · Score 0</p>
     <div class="quiz-question" id="quiz-question"></div>
     <img id="quiz-image" alt="" style="max-width:100%;max-height:160px;border-radius:6px;margin:0.4rem 0;display:none;" />
@@ -1267,19 +1288,19 @@ body > #bottom-strip, body > .site-footer { flex: none; }
   </div>
 </div>
 
-<div class="glossary-modal" id="glossary-modal" role="dialog" aria-modal="true" hidden>
+<div class="glossary-modal" id="glossary-modal" role="dialog" aria-modal="true" aria-labelledby="glossary-title" hidden>
   <div class="glossary-card">
     <button class="glossary-close" id="glossary-close" aria-label="Close glossary">✕</button>
-    <h2>Words to know</h2>
+    <h2 id="glossary-title">Words to know</h2>
     <p class="gl-sub">The vocabulary of a 13.8-billion-year story — click any chip in a panel for its one-line meaning.</p>
     <div id="glossary-list"></div>
   </div>
 </div>
 
-<div class="glossary-modal" id="map-modal" role="dialog" aria-modal="true" hidden>
+<div class="glossary-modal" id="map-modal" role="dialog" aria-modal="true" aria-labelledby="map-title" hidden>
   <div class="glossary-card map-card">
     <button class="glossary-close" id="map-close" aria-label="Close map">✕</button>
-    <h2>🗺 Where it happened</h2>
+    <h2 id="map-title">🗺 Where it happened</h2>
     <p class="gl-sub" id="map-sub">Every geocoded event, plotted on an offline world outline. Click a dot to jump there.</p>
     <svg id="world-map" viewBox="0 0 1000 500" role="img" aria-label="World map of timeline events">
       <path id="world-land" d="" />
@@ -1289,10 +1310,10 @@ body > #bottom-strip, body > .site-footer { flex: none; }
   </div>
 </div>
 
-<div class="glossary-modal" id="compare-modal" role="dialog" aria-modal="true" hidden>
+<div class="glossary-modal" id="compare-modal" role="dialog" aria-modal="true" aria-labelledby="compare-title" hidden>
   <div class="glossary-card compare-card">
     <button class="glossary-close" id="compare-close" aria-label="Close comparison">✕</button>
-    <h2>⚖️ Compare two eras</h2>
+    <h2 id="compare-title">⚖️ Compare two eras</h2>
     <p class="gl-sub">Pick any two eras — counts, spans, bookends and average gaps, side by side.</p>
     <div class="compare-pick">
       <label>Era A <select id="compare-a" class="seg"></select></label>
@@ -1302,10 +1323,10 @@ body > #bottom-strip, body > .site-footer { flex: none; }
   </div>
 </div>
 
-<div class="glossary-modal" id="teacher-quiz-modal" role="dialog" aria-modal="true" hidden>
+<div class="glossary-modal" id="teacher-quiz-modal" role="dialog" aria-modal="true" aria-labelledby="teacher-quiz-title" hidden>
   <div class="glossary-card">
     <button class="glossary-close" id="teacher-quiz-close" aria-label="Close teacher quiz">✕</button>
-    <h2>👩‍🏫 Teacher quiz</h2>
+    <h2 id="teacher-quiz-title">👩‍🏫 Teacher quiz</h2>
     <p class="gl-sub">Choose eras, difficulty and count, then start.</p>
     <div id="teacher-quiz-eras" style="display:flex;flex-wrap:wrap;gap:0.4rem;margin:0.6rem 0;"></div>
     <div style="display:flex;gap:0.6rem;align-items:center;margin:0.6rem 0;">
@@ -1322,10 +1343,10 @@ body > #bottom-strip, body > .site-footer { flex: none; }
   </div>
 </div>
 
-<div class="glossary-modal" id="order-quiz-modal" role="dialog" aria-modal="true" hidden>
+<div class="glossary-modal" id="order-quiz-modal" role="dialog" aria-modal="true" aria-labelledby="order-quiz-title" hidden>
   <div class="glossary-card">
     <button class="glossary-close" id="order-quiz-close" aria-label="Close order quiz">✕</button>
-    <h2>🔢 Order quiz</h2>
+    <h2 id="order-quiz-title">🔢 Order quiz</h2>
     <p class="gl-sub" id="order-quiz-progress">Question 1 of 4</p>
     <div class="quiz-question" id="order-quiz-question"></div>
     <div class="quiz-options" id="order-quiz-options"></div>
@@ -1336,10 +1357,10 @@ body > #bottom-strip, body > .site-footer { flex: none; }
 
 <div id="print-sheet" hidden></div>
 
-<div class="glossary-modal" id="settings-modal" role="dialog" aria-modal="true" hidden>
+<div class="glossary-modal" id="settings-modal" role="dialog" aria-modal="true" aria-labelledby="settings-title" hidden>
   <div class="glossary-card">
     <button class="glossary-close" id="settings-close" aria-label="Close settings">✕</button>
-    <h2>⚙️ Audio settings</h2>
+    <h2 id="settings-title">⚙️ Audio settings</h2>
     <p class="gl-sub">Pick the voice that sounds best on your device. The default is auto-selected.</p>
     <div class="setting-row">
       <label for="voice-select"><b>Voice</b></label>
@@ -1364,7 +1385,7 @@ body > #bottom-strip, body > .site-footer { flex: none; }
   </div>
 </div>
 
-<div class="story-reader" id="story-reader" hidden>
+<div class="story-reader" id="story-reader" role="dialog" aria-modal="true" aria-labelledby="reader-title" hidden>
   <div class="reader-inner">
     <button class="glossary-close" id="reader-close" aria-label="Close reader">✕</button>
     <div class="reader-time" id="reader-time"></div>
@@ -1381,20 +1402,20 @@ body > #bottom-strip, body > .site-footer { flex: none; }
   </div>
 </div>
 
-<div class="viewport">
+<main class="viewport">
   <div class="track" id="track" tabindex="0">
     <div class="zoom-indicator" id="zoom-indicator">100%</div>
     <div class="number-line"></div>
     <div class="connectors" id="connectors"></div>
     <div class="markers" id="markers"></div>
   </div>
-</div>
+</main>
 
 <div id="bottom-strip">
   <div id="story-strip" class="hidden" hidden></div>
 </div>
 
-<div class="panel" id="panel" aria-live="polite" aria-atomic="false">
+<div class="panel" id="panel" tabindex="-1" aria-live="polite" aria-atomic="false">
   <div id="panel-resize-handle" title="Drag to resize" style="position:absolute;left:0;top:0;bottom:0;width:6px;cursor:ew-resize;z-index:70;background:transparent;"></div>
   <div class="panel-header">
     <h2 class="panel-title" id="panel-title">Select an event</h2>

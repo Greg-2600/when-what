@@ -1913,6 +1913,10 @@ labelEls.forEach((el, i) => {
     pinnedIndex = (pinnedIndex === i) ? null : i;
     hoveredIndex = null;
     updatePanel();
+    if (pinnedIndex === i && panel.classList.contains("open")) {
+      panelReturnFocus = el;
+      panel.focus({ preventScroll: true });
+    }
   });
 });
 
@@ -2262,6 +2266,9 @@ function renderDetail(index) {
         det.addEventListener("click", function (e) {
           e.stopPropagation();
           openPanel();
+          const idx = displayedIndex();
+          panelReturnFocus = idx !== null ? markerEls[idx] : null;
+          panel.focus({ preventScroll: true });
         });
         body.appendChild(det);
       }
@@ -2370,10 +2377,18 @@ function openPanel() {
 function updatePanel() {
   const idx = displayedIndex();
   if (idx === null) {
+    const focusWasInside = panel.contains(document.activeElement);
     panel.classList.remove("open");
     setMarkerActive(null);
     const strip = document.getElementById("story-strip");
     if (strip) { strip.style.display = "none"; strip.setAttribute("hidden", ""); strip.classList.add("hidden"); strip.innerHTML = ""; }
+    // Never leave keyboard focus inside the now-hidden panel.
+    if (focusWasInside) {
+      const back = panelReturnFocus;
+      if (back && document.contains(back) && back.getClientRects().length > 0) returnFocusQuietly(back);
+      else track.focus({ preventScroll: true });
+    }
+    panelReturnFocus = null;
     return;
   }
   // Wide screens open the detail sidebar automatically; narrow screens show
@@ -2398,6 +2413,77 @@ function cancelClose() {
   if (closeTimer) { clearTimeout(closeTimer); closeTimer = null; }
 }
 
+/* -------------------------------------------------------------
+   Focus management. Overlays (modals + the detail panel) move
+   focus in when they open, trap Tab while open, and hand focus
+   back to whatever opened them when they close.
+   ------------------------------------------------------------- */
+const FOCUSABLE = [
+  "a[href]",
+  "button:not([disabled])",
+  "input:not([disabled])",
+  "select:not([disabled])",
+  "textarea:not([disabled])",
+  '[tabindex]:not([tabindex="-1"])',
+].join(",");
+
+let overlayTrap = null;           // modal that currently owns the keyboard
+let overlayOpener = null;         // element that receives focus back on close
+let panelReturnFocus = null;      // element the panel returns focus to on close
+let suppressMarkerReopen = false; // true while returning focus after a close
+
+function focusablesIn(container) {
+  return Array.prototype.filter.call(
+    container.querySelectorAll(FOCUSABLE),
+    (el) => el.getClientRects().length > 0
+  );
+}
+
+/* Remember the opener, own the Tab trap, and move focus into the
+   modal once it has had a frame to paint. */
+function openModalFocus(modal, firstFocus, opener) {
+  overlayOpener = opener || document.activeElement;
+  overlayTrap = modal;
+  setTimeout(firstFocus, 60);
+}
+
+function closeModalFocus(modal) {
+  if (overlayTrap === modal) overlayTrap = null;
+  const opener = overlayOpener;
+  overlayOpener = null;
+  if (!opener || opener === document.body) return;
+  if (!document.contains(opener) || opener.getClientRects().length === 0) return;
+  opener.focus();
+}
+
+/* One Tab trap for whichever modal is open: Tab cycles inside it. */
+document.addEventListener("keydown", function (e) {
+  if (e.key !== "Tab" || !overlayTrap) return;
+  const items = focusablesIn(overlayTrap);
+  if (!items.length) return;
+  const first = items[0];
+  const last = items[items.length - 1];
+  const active = document.activeElement;
+  if (!overlayTrap.contains(active)) {
+    e.preventDefault();
+    (e.shiftKey ? last : first).focus();
+  } else if (e.shiftKey && active === first) {
+    e.preventDefault();
+    last.focus();
+  } else if (!e.shiftKey && active === last) {
+    e.preventDefault();
+    first.focus();
+  }
+});
+
+/* Return focus to an element (e.g. a marker) without letting the
+   marker's focus handler immediately re-open what we just closed. */
+function returnFocusQuietly(el) {
+  suppressMarkerReopen = true;
+  el.focus();
+  suppressMarkerReopen = false;
+}
+
 /* Marker interactions */
 markerEls.forEach((el, i) => {
   el.addEventListener("mouseenter", () => {
@@ -2410,6 +2496,8 @@ markerEls.forEach((el, i) => {
     if (pinnedIndex === null) scheduleClose();
   });
   el.addEventListener("focus", () => {
+    // Skip the hover-preview when focus is being restored after a close.
+    if (suppressMarkerReopen) return;
     hoveredIndex = i;
     updatePanel();
   });
@@ -2423,6 +2511,19 @@ markerEls.forEach((el, i) => {
     pinnedIndex = (pinnedIndex === i) ? null : i;
     hoveredIndex = null;
     updatePanel();
+  });
+  // Enter/Space pin the event like a click, then hand keyboard focus
+  // to the panel that just opened (Escape brings it back here).
+  el.addEventListener("keydown", (e) => {
+    if (e.key !== "Enter" && e.key !== " ") return;
+    e.preventDefault();
+    pinnedIndex = (pinnedIndex === i) ? null : i;
+    hoveredIndex = null;
+    updatePanel();
+    if (pinnedIndex === i && panel.classList.contains("open")) {
+      panelReturnFocus = el;
+      panel.focus({ preventScroll: true });
+    }
   });
 });
 
@@ -2448,6 +2549,8 @@ track.addEventListener("click", (e) => {
 
 closeBtn.addEventListener("click", (e) => {
   e.stopPropagation();
+  const idx = displayedIndex();
+  panelReturnFocus = idx !== null ? markerEls[idx] : null;
   pinnedIndex = null;
   hoveredIndex = null;
   cancelClose();
@@ -2468,6 +2571,8 @@ track.addEventListener("keydown", (e) => {
     updatePanel();
   }
   if (e.key === "Escape") {
+    const idx = displayedIndex();
+    panelReturnFocus = idx !== null ? markerEls[idx] : null;
     pinnedIndex = null;
     hoveredIndex = null;
     cancelClose();
@@ -2521,6 +2626,8 @@ panel.addEventListener("keydown", (e) => {
   if (e.key === "ArrowLeft") { e.preventDefault(); step(-1); }
   if (e.key === "ArrowRight") { e.preventDefault(); step(1); }
   if (e.key === "Escape") {
+    const idx = displayedIndex();
+    panelReturnFocus = idx !== null ? markerEls[idx] : null;
     pinnedIndex = null;
     hoveredIndex = null;
     cancelClose();
@@ -2713,8 +2820,15 @@ const zoomValEl = document.getElementById("zoom-val");
 if (zoomValEl) {
   zoomValEl.style.cursor = "pointer";
   zoomValEl.title = "Click to reset zoom to 100%";
-  zoomValEl.addEventListener("click", function () {
+  function resetZoomToStart() {
     setZoom(1, viewportEl.scrollLeft + viewportEl.clientWidth / 2, viewportEl.clientWidth / 2);
+  }
+  zoomValEl.addEventListener("click", resetZoomToStart);
+  // The readout is a role="button": Enter/Space must work too.
+  zoomValEl.addEventListener("keydown", function (e) {
+    if (e.key !== "Enter" && e.key !== " ") return;
+    e.preventDefault();
+    resetZoomToStart();
   });
 }
 
@@ -2757,6 +2871,11 @@ function setScaleMode(mode) {
   modeHumanBtn.classList.toggle("on", mode === "human");
   modePowersBtn.classList.toggle("on", mode === "powers");
   if (modeFutureBtn) modeFutureBtn.classList.toggle("on", mode === "future");
+  // Keep the pressed state exposed to assistive tech in sync with the class.
+  modeDeepBtn.setAttribute("aria-pressed", String(mode === "deep"));
+  modeHumanBtn.setAttribute("aria-pressed", String(mode === "human"));
+  modePowersBtn.setAttribute("aria-pressed", String(mode === "powers"));
+  if (modeFutureBtn) modeFutureBtn.setAttribute("aria-pressed", String(mode === "future"));
   viewportEl.scrollLeft = 0;
   const current = displayedIndex();
   if (current !== null && fracFor(current) === null) {
@@ -2805,7 +2924,9 @@ function selectEvent(i) {
     function applyTagFilter(tag) {
       activeTag = tag;
       chipEls.forEach(function (c) {
-        c.classList.toggle("on", c.dataset.tag === tag);
+        const on = c.dataset.tag === tag;
+        c.classList.toggle("on", on);
+        c.setAttribute("aria-pressed", String(on));
       });
       markerEls.forEach(function (el, i) {
         const matches = tag === null || curriculumTagsFor(MILESTONES[i]).indexOf(tag) !== -1;
@@ -2828,8 +2949,7 @@ function selectEvent(i) {
       chip.setAttribute("aria-pressed", "false");
       chip.addEventListener("click", function () {
         const next = activeTag === tag ? null : tag;
-        chip.setAttribute("aria-pressed", String(next === tag));
-        applyTagFilter(next);
+        applyTagFilter(next); // syncs every chip's aria-pressed
       });
       chipEls.push(chip);
       tagsRow.appendChild(chip);
@@ -2871,6 +2991,7 @@ const searchResults = document.getElementById("search-results");
 function hideResults() {
   searchResults.hidden = true;
   searchResults.innerHTML = "";
+  searchInput.setAttribute("aria-expanded", "false");
 }
 
 function runSearch() {
@@ -2887,6 +3008,7 @@ function runSearch() {
     });
   }
   searchResults.hidden = false;
+  searchInput.setAttribute("aria-expanded", "true");
   searchResults.innerHTML = "";
   if (!matches.length) {
     const div = document.createElement("div");
@@ -2914,7 +3036,13 @@ function runSearch() {
     btn.addEventListener("click", () => {
       selectEvent(i);
       hideResults();
-      searchInput.blur();
+      if (panel.classList.contains("open")) {
+        // Keyboard flow: land focus in the panel that just opened.
+        panelReturnFocus = markerEls[i];
+        panel.focus({ preventScroll: true });
+      } else {
+        searchInput.blur();
+      }
     });
     searchResults.appendChild(btn);
   });
@@ -3004,11 +3132,12 @@ function openGlossary() {
     glossaryList.appendChild(item);
   });
   glossaryModal.hidden = false;
-  setTimeout(function () { glossaryCloseBtn.focus(); }, 60);
+  openModalFocus(glossaryModal, function () { glossaryCloseBtn.focus(); });
 }
 
 function closeGlossary() {
   glossaryModal.hidden = true;
+  closeModalFocus(glossaryModal);
 }
 
 glossaryBtn.addEventListener("click", function () {
@@ -3023,7 +3152,10 @@ document.addEventListener("keydown", function (e) {
     if (!glossaryModal.hidden) closeGlossary();
     if (!quizModal.hidden) closeQuiz();
     if (typeof mapModal !== "undefined" && !mapModal.hidden) closeMap();
-    if (typeof packsModalShared !== "undefined" && !packsModalShared.hidden) packsModalShared.hidden = true;
+    if (typeof packsModalShared !== "undefined" && !packsModalShared.hidden) {
+      packsModalShared.hidden = true;
+      closeModalFocus(packsModalShared);
+    }
   }
 });
 
@@ -3157,9 +3289,9 @@ function projectCoords(lat, lon) {
   function openCompare() {
     renderCompare();
     modal.hidden = false;
-    setTimeout(function () { closeBtn.focus(); }, 60);
+    openModalFocus(modal, function () { closeBtn.focus(); });
   }
-  function closeCompare() { modal.hidden = true; }
+  function closeCompare() { modal.hidden = true; closeModalFocus(modal); }
   btn.addEventListener("click", function () {
     if (modal.hidden) openCompare(); else closeCompare();
   });
@@ -3200,6 +3332,10 @@ function openMap() {
       c.setAttribute("fill", eventColor(idx));
       c.setAttribute("class", "map-dot" + (idx === selected ? " selected" : ""));
       c.setAttribute("data-title", m.title);
+      // Roving tabindex: one dot sits in the Tab order, arrows move within.
+      c.setAttribute("role", "button");
+      c.setAttribute("tabindex", n === 0 ? "0" : "-1");
+      c.setAttribute("aria-label", m.title + ", " + formatTime(m.yearsAgo));
       const tip = document.createElementNS(SVG_NS, "title");
       tip.textContent = m.title + " — " + formatTime(m.yearsAgo);
       c.appendChild(tip);
@@ -3207,17 +3343,42 @@ function openMap() {
         closeMap();
         selectEvent(idx);
       });
+      c.addEventListener("keydown", function (e) {
+        const dots = Array.prototype.slice.call(mapDots.querySelectorAll(".map-dot"));
+        const at = dots.indexOf(c);
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          e.stopPropagation();
+          closeMap();
+          selectEvent(idx);
+          if (panel.classList.contains("open")) {
+            panelReturnFocus = markerEls[idx];
+            panel.focus({ preventScroll: true });
+          }
+          return;
+        }
+        let target = null;
+        if (e.key === "ArrowRight" || e.key === "ArrowDown") target = dots[(at + 1) % dots.length];
+        if (e.key === "ArrowLeft" || e.key === "ArrowUp") target = dots[(at - 1 + dots.length) % dots.length];
+        if (!target) return;
+        e.preventDefault();
+        e.stopPropagation(); // arrows here must not reach the zoom shortcuts
+        c.setAttribute("tabindex", "-1");
+        target.setAttribute("tabindex", "0");
+        target.focus();
+      });
       mapDots.appendChild(c);
       n += 1;
     });
   });
   mapCount.textContent = n + " places plotted · click a dot to jump to that event";
   mapModal.hidden = false;
-  setTimeout(function () { mapCloseBtn.focus(); }, 60);
+  openModalFocus(mapModal, function () { mapCloseBtn.focus(); });
 }
 
 function closeMap() {
   mapModal.hidden = true;
+  closeModalFocus(mapModal);
 }
 
 if (mapBtn) mapBtn.addEventListener("click", openMap);
@@ -3254,7 +3415,9 @@ function openQuiz() {
   quizScore = 0;
   renderQuizQuestion();
   quizModal.hidden = false;
-  setTimeout(function () { quizCloseBtn.focus(); }, 60);
+  // Explicit opener: the in-quiz "New quiz" button replaces itself, so
+  // document.activeElement would be gone by the time the quiz closes.
+  openModalFocus(quizModal, function () { quizCloseBtn.focus(); }, quizBtn);
 }
 
 /* Teacher quiz mode */
@@ -3287,7 +3450,12 @@ function openTeacherQuiz() {
     teacherQuizEras.appendChild(lbl);
   });
   teacherQuizModal.hidden = false;
-  setTimeout(function () { teacherQuizClose.focus(); }, 60);
+  openModalFocus(teacherQuizModal, function () { teacherQuizClose.focus(); });
+}
+
+function closeTeacherQuiz() {
+  teacherQuizModal.hidden = true;
+  closeModalFocus(teacherQuizModal);
 }
 
 function buildTeacherQuiz() {
@@ -3314,10 +3482,13 @@ function buildTeacherQuiz() {
 }
 
 if (teacherQuizBtn) teacherQuizBtn.addEventListener("click", function () {
-  teacherQuizModal.hidden ? openTeacherQuiz() : (teacherQuizModal.hidden = true);
+  teacherQuizModal.hidden ? openTeacherQuiz() : closeTeacherQuiz();
 });
-if (teacherQuizClose) teacherQuizClose.addEventListener("click", function () { teacherQuizModal.hidden = true; });
-if (teacherQuizModal) teacherQuizModal.addEventListener("click", function (e) { if (e.target === teacherQuizModal) teacherQuizModal.hidden = true; });
+if (teacherQuizClose) teacherQuizClose.addEventListener("click", closeTeacherQuiz);
+if (teacherQuizModal) teacherQuizModal.addEventListener("click", function (e) { if (e.target === teacherQuizModal) closeTeacherQuiz(); });
+document.addEventListener("keydown", function (e) {
+  if (e.key === "Escape" && !teacherQuizModal.hidden) closeTeacherQuiz();
+});
 
 if (tqStart) tqStart.addEventListener("click", function () {
   teacherModeActive = true;
@@ -3330,7 +3501,9 @@ if (tqStart) tqStart.addEventListener("click", function () {
   quizScore = 0;
   renderQuizQuestion();
   quizModal.hidden = false;
-  setTimeout(function () { quizCloseBtn.focus(); }, 60);
+  // The teacher modal hides before the quiz opens, so hand focus back
+  // to the toolbar button that opened it when the quiz ends.
+  openModalFocus(quizModal, function () { quizCloseBtn.focus(); }, teacherQuizBtn);
 });
 
 if (tqExport) tqExport.addEventListener("click", function () {
@@ -3395,18 +3568,26 @@ function openOrderQuiz() {
   if (!orderQuestions.length) return;
   renderOrderQuestion();
   orderQuizModal.hidden = false;
-  setTimeout(function () { orderQuizClose.focus(); }, 60);
+  openModalFocus(orderQuizModal, function () { orderQuizClose.focus(); });
+}
+
+function closeOrderQuiz() {
+  orderQuizModal.hidden = true;
+  closeModalFocus(orderQuizModal);
 }
 
 if (orderQuizBtn) orderQuizBtn.addEventListener("click", function () {
-  orderQuizModal.hidden ? openOrderQuiz() : (orderQuizModal.hidden = true);
+  orderQuizModal.hidden ? openOrderQuiz() : closeOrderQuiz();
 });
-if (orderQuizClose) orderQuizClose.addEventListener("click", function () { orderQuizModal.hidden = true; });
-if (orderQuizModal) orderQuizModal.addEventListener("click", function (e) { if (e.target === orderQuizModal) orderQuizModal.hidden = true; });
+if (orderQuizClose) orderQuizClose.addEventListener("click", closeOrderQuiz);
+if (orderQuizModal) orderQuizModal.addEventListener("click", function (e) { if (e.target === orderQuizModal) closeOrderQuiz(); });
+document.addEventListener("keydown", function (e) {
+  if (e.key === "Escape" && !orderQuizModal.hidden) closeOrderQuiz();
+});
 if (orderQuizNext) orderQuizNext.addEventListener("click", function () {
   orderPos += 1;
   if (orderPos >= orderQuestions.length) {
-    orderQuizModal.hidden = true;
+    closeOrderQuiz();
     return;
   }
   renderOrderQuestion();
@@ -3421,11 +3602,12 @@ if (imageQuizBtn) imageQuizBtn.addEventListener("click", function () {
   if (!quizQuestions.length) return;
   renderQuizQuestion();
   quizModal.hidden = false;
-  setTimeout(function () { quizCloseBtn.focus(); }, 60);
+  openModalFocus(quizModal, function () { quizCloseBtn.focus(); });
 });
 
 function closeQuiz() {
   quizModal.hidden = true;
+  closeModalFocus(quizModal);
 }
 
 function renderQuizQuestion() {
@@ -3527,10 +3709,11 @@ quizModal.addEventListener("click", function (e) {
     riddleScore = 0;
     renderRiddle();
     riddlesModal.hidden = false;
-    setTimeout(function () { riddlesClose.focus(); }, 60);
+    // Explicit opener: the toolbar handler blurs the button first.
+    openModalFocus(riddlesModal, function () { riddlesClose.focus(); }, riddlesBtn);
   }
 
-  function closeRiddles() { riddlesModal.hidden = true; stopSpeech(); }
+  function closeRiddles() { riddlesModal.hidden = true; stopSpeech(); closeModalFocus(riddlesModal); }
 
   function renderRiddle() {
     const q = riddleQuestions[riddlePos];
@@ -3602,7 +3785,7 @@ quizModal.addEventListener("click", function (e) {
   riddlesBtn.addEventListener("click", function (e) {
     e.stopPropagation();
     riddlesBtn.blur();
-    if (riddlesModal.hidden) openRiddles(); else { riddlesModal.hidden = true; stopSpeech(); }
+    if (riddlesModal.hidden) openRiddles(); else closeRiddles();
   });
   riddlesClose.addEventListener("click", closeRiddles);
   riddlesModal.addEventListener("click", function (e) {
@@ -3669,23 +3852,26 @@ function stopSpeech() {
     document.getElementById('reader-guide').textContent = TimelineCore.STRINGS[uiLang].readerGuided;
     if (NARRATE_ON) speakText(m.kid);
   }
+  const readerClose = document.getElementById('reader-close');
   function openReader(i) {
     idx = i; open = true; reader.hidden = false;
     document.body.style.overflow = 'hidden';
     render();
+    openModalFocus(reader, function () { readerClose.focus(); });
     try { scrollToMarker(i); } catch { /* best-effort: ignore failure and continue */ }
   }
   function closeReader() {
     open = false; reader.hidden = true;
     document.body.style.overflow = '';
     stopSpeech();
+    closeModalFocus(reader);
   }
   function flip(delta) {
     idx = (idx + delta + MILESTONES.length) % MILESTONES.length;
     render();
     try { scrollToMarker(idx); } catch { /* best-effort: ignore failure and continue */ }
   }
-  document.getElementById('reader-close').addEventListener('click', closeReader);
+  readerClose.addEventListener('click', closeReader);
   document.getElementById('reader-prev').addEventListener('click', function () { flip(-1); });
   document.getElementById('reader-next').addEventListener('click', function () { flip(1); });
   document.getElementById('reader-full').addEventListener('click', function () {
@@ -3740,9 +3926,9 @@ function stopSpeech() {
     fillVoices();
     syncRate();
     modal.hidden = false;
-    setTimeout(function () { closeBtn.focus(); }, 60);
+    openModalFocus(modal, function () { closeBtn.focus(); });
   }
-  function closeSettings() { modal.hidden = true; }
+  function closeSettings() { modal.hidden = true; closeModalFocus(modal); }
   btn.addEventListener("click", function () {
     if (modal.hidden) openSettings(); else closeSettings();
   });
@@ -3769,6 +3955,7 @@ function stopSpeech() {
   nb.addEventListener('click', function () {
     NARRATE_ON = !NARRATE_ON;
     nb.textContent = NARRATE_ON ? '⏹ Stop narration' : '🔊 Narrate';
+    nb.setAttribute('aria-pressed', String(NARRATE_ON));
     if (NARRATE_ON) {
       const idx = pinnedIndex !== null ? pinnedIndex : (hoveredIndex !== null ? hoveredIndex : 0);
       speakText(MILESTONES[idx].kid);
@@ -3812,6 +3999,8 @@ function stopSpeech() {
   const packsClose = document.getElementById("packs-close");
   const packsList  = document.getElementById("packs-list");
 
+  function closePacks() { packsModal.hidden = true; closeModalFocus(packsModal); }
+
   function openPacks() {
     packsList.innerHTML = "";
     Object.keys(ERA_INFO).forEach(function (era) {
@@ -3821,19 +4010,19 @@ function stopSpeech() {
       btn.type = "button";
       btn.textContent = era + "  (" + count + " events)";
       btn.addEventListener("click", function () {
-        packsModal.hidden = true;
+        closePacks();
         buildEraPack(era);
         try { window.print(); } catch { /* best-effort: ignore failure and continue */ }
       });
       packsList.appendChild(btn);
     });
     packsModal.hidden = false;
-    setTimeout(function () { packsClose.focus(); }, 60);
+    openModalFocus(packsModal, function () { packsClose.focus(); });
   }
 
-  packsBtn.addEventListener("click", function () { packsModal.hidden ? openPacks() : (packsModal.hidden = true); });
-  packsClose.addEventListener("click", function () { packsModal.hidden = true; });
-  packsModal.addEventListener("click", function (e) { if (e.target === packsModal) packsModal.hidden = true; });
+  packsBtn.addEventListener("click", function () { packsModal.hidden ? openPacks() : closePacks(); });
+  packsClose.addEventListener("click", closePacks);
+  packsModal.addEventListener("click", function (e) { if (e.target === packsModal) closePacks(); });
 })();
 
 function buildEraPack(era) {

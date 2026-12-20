@@ -26,6 +26,10 @@ async function main() {
   options.addArguments("--window-size=390,844");
   options.addArguments("--no-first-run");
   options.addArguments("--disable-search-engine-choice-screen");
+  // Same rationale as tests/selenium.js: keep headless runs working in
+  // containerized environments without unprivileged user namespaces.
+  options.addArguments("--no-sandbox");
+  options.addArguments("--disable-dev-shm-usage");
   const driver = await new Builder().forBrowser("chrome").setChromeOptions(options).build();
   const waitLoad = (ms = 800) => driver.sleep(ms);
 
