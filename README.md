@@ -29,16 +29,14 @@ The scale is **relative to the window** and stays calibrated as you scroll and z
 ## Quick start
 
 ```bash
-# no install needed — just open the file
-open timeline.html            # macOS
-xdg-open timeline.html        # Linux
+# install dependencies (needed for test suite & image tooling)
+npm ci
 
-# or serve it (enables installable/offline PWA mode)
-npm install                   # only needed if you want the test suite
-npm start                     # → http://localhost:8765/timeline.html
+# start local static server
+npm start                       # → http://localhost:8765/timeline.html
 ```
 
-No build step. Three source files, one of them an SVG.
+The app is a zero-dependency static web application (`timeline.html`, `timeline-core.js`, `timeline.js`, `sw.js`, `manifest.webmanifest`, `icon.svg`, `credits.html`).
 
 ## How to explore
 
@@ -136,15 +134,16 @@ Then each panel adds:
 
 **Engineering / ship-ability**
 
-- ✅ PWA: installable (`manifest.webmanifest` + SVG icon), service-worker cached shell **and all 77 images** (verified) → works fully offline after one visit
+- ✅ PWA: installable (`manifest.webmanifest` + SVG icon), service-worker cached shell **and all image assets** (verified) → works fully offline after one visit
 - ✅ Never caches failed responses (rate-limit 429 poisoning and error-image caching are guarded)
 - ✅ Zero-dependency runtime; no build step; single-page
-- ✅ **70 unit tests** over the extracted pure core (data, scale math, colour algorithms, format tiers, layout algorithm, glossary matching, quiz/slug, tech-debt structural invariants, i18n)
-- ✅ **21-check Selenium E2E suite** in real Chrome (shell, panel, images, glossary, search, legend, zoom, arrows, keyboard, tour, close, PWA caches, console cleanliness, a11y)
+- ✅ **82 unit tests** over the extracted pure core (data, scale math, colour algorithms, format tiers, layout algorithm, glossary matching, quiz/slug, tech-debt structural invariants, i18n)
+- ✅ **Selenium E2E suite** in Chrome (`tests/selenium.js`, desktop checks and visual regression)
+- ✅ **Mobile viewport suite** (`tests/mobile.js`)
 - ✅ Hotlinked images use `Special:FilePath` (handles any original size), `referrerpolicy="no-referrer"`, `loading="lazy"`
-- ✅ **Local image pipeline**: all images downloaded, resized to 700px, optimized — no runtime Wikimedia dependency
-- ✅ Geographic coordinates on 61 events
-- ✅ "See also" cross-references (85 link entries)
+- ✅ **Local image pipeline**: `scripts/download-images.sh`, `scripts/image-manifest.json`, `docs/IMAGE-LICENSES.md`, `credits.html` — images downloaded, resized, optimized
+- ✅ Geographic coordinates on events
+- ✅ "See also" cross-references
 
 **Roadmap** (designed for, not yet built — every one is small against the current architecture)
 
@@ -172,33 +171,42 @@ Then each panel adds:
 ```
 ├── timeline.html            # the app: markup, styles, interaction glue
 ├── timeline-core.js         # pure data & logic — no DOM, fully unit-tested
-│   ├── MILESTONES           #   428 events × { era, kid, fun, summary, deep[3-5], yearsAgo, coords, seeAlso, perspectives }
+│   ├── MILESTONES           #   milestones × { era, kid, fun, summary, deep[3-5], yearsAgo, coords, seeAlso, perspectives }
 │   ├── EVENT_COLORS         #   per-event shades computed inside era hue families
 │   ├── fracFor(ya, max)     #   log-scale position, mode-aware (null = off-scale)
 │   ├── formatTime/formatShort
 │   ├── assignTiers(items,g) #   the label-cascade algorithm, as a pure function
 │   ├── glossaryTermsFor(text)
 │   ├── makeQuiz(count, rng, filter)  #   seeded classroom quiz generator (pure)
-│   ├── makeRiddleGame(count, rng)    #   14 hand-authored riddles
+│   ├── makeRiddleGame(count, rng)    #   hand-authored riddles
 │   ├── scoreVoice(v, lang)  #   voice quality scoring for TTS
 │   ├── slugify(title)       #   permalink slugs
 │   ├── visibleInCivilization(m) #   civilization view membership
-│   ├── CURRICULUM_TAGS      #   12-subject taxonomy
+│   ├── CURRICULUM_TAGS      #   subject taxonomy
 │   ├── curriculumTagsFor(m) #   per-event tag assignment
 │   └── ERA_INFO / LEARN_MORE / GLOSSARY / STRINGS (en+it)
+├── timeline.js              # browser logic, DOM rendering, zoom, search, PWA registration
 ├── sw.js                    # service worker (app shell + image runtime cache)
 ├── manifest.webmanifest     # install metadata
 ├── icon.svg                 # PWA icon (five coloured eras on the line)
-├── img/                     # 77 event images (downloaded, resized, optimized locally)
+├── img/                     # event images (downloaded, resized, optimized locally via scripts/download-images.sh)
+├── credits.html             # image credits page (generated via scripts/gen-credits.js)
 ├── scripts/
 │   ├── download-images.sh   # image pipeline: download + resize + optimize
+│   ├── gen-credits.js       # credits generator
+│   ├── image-manifest.json  # image metadata and sources
+│   ├── license-audit.js     # image license auditor
+│   ├── scan-secrets.js      # secret scan check
 │   └── serve.js             # zero-dep static server (correct MIME, safe paths)
 ├── tests/
-│   ├── unit/                # node --test suite: data, scale, colors, format,
-│   │                        # tiers, glossary, quiz/slug, riddle, tags, debt, page-shape
-│   └── selenium.js          # 21-check real-Chrome E2E run
+│   ├── unit/                # node --test suite: data, scale, colors, format, tiers, glossary, quiz/slug, riddle, tags, debt, page-shape
+│   ├── selenium.js          # Selenium E2E test suite (desktop checks & visual regression)
+│   └── mobile.js            # mobile viewport checks
 ├── docs/
 │   ├── screenshots/         # pictures for this README
+│   ├── CHECKS.md            # lint and check guide
+│   ├── IMAGE-LICENSES.md    # image license audit report
+│   ├── MOBILE.md            # mobile / Capacitor wrapping notes
 │   ├── ROADMAP.md           # v1.1 → v1.3 with checkmarks
 │   └── TECH-DEBT.md         # board of cleaned items + queued items
 └── README.md
@@ -207,16 +215,21 @@ Then each panel adds:
 ## Test it
 
 ```bash
-npm install          # pulls selenium-webdriver (Selenium Manager auto-fetches ChromeDriver)
-npm run check        # everything: lint + secrets + audit + all tests
-npm test             # unit tests + headless Chrome E2E + phone-viewport checks
-npm run test:unit    # just the unit tests
-npm run test:e2e     # just the browser walk-through
-SELENIUM_HEADLESS=0 npm run test:e2e   # watch Chrome drive the page
-npm run lint         # ESLint, zero-tolerance (see docs/CHECKS.md)
+npm ci               # installs devDependencies (selenium-webdriver, pixelmatch, pngjs, eslint)
+npm run check        # runs lint + secrets + audit + all tests
+npm test             # runs unit tests + selenium e2e + mobile tests
+npm run test:unit    # runs unit tests (tests/unit/)
+npm run test:e2e     # runs Selenium E2E suite (tests/selenium.js, desktop checks & visual regression)
+npm run test:mobile  # runs mobile viewport checks (tests/mobile.js)
+npm run lint         # runs ESLint
+npm run secrets      # runs scripts/scan-secrets.js
+npm run audit        # runs npm audit --audit-level=high
 ```
 
-**E2E coverage (45 checks):** shell & content counts → visual regression → hover → three-level panel → image strip layout → label click → before/now/after story strip → glossary + 26-term modal → search jump → map view (dots, dot-click, Esc/backdrop) → era legend jump → zoom modes + gradient rebuild → ‹ › stepping → keyboard navigation → tour → panel close → service worker + cache → standard quiz → teacher quiz + CSV export → order quiz → image quiz → riddles → packs + worksheet → lens toggle → embed mode → powers/future filters → progress journal → keyboard zoom → settings + rate → narrate toggle → credits page → a11y dialogs → console clean.
+## CI & Deployment
+
+- **CI checks (`.github/workflows/ci.yml`):** Runs on push and pull requests to `main`. Executes unit tests (`npm run test:unit`), lint (`npm run lint`, blocking), secret scan (`npm run secrets`, blocking), dependency audit (`npm run audit`, blocking on high/critical), plus E2E (`tests/selenium.js`) and mobile tests (`tests/mobile.js`) as best-effort (`continue-on-error: true`), along with visual-regression artifact uploads and Lighthouse budget checks.
+- **Deployment (`.github/workflows/deploy.yml`):** Automatically stages the app into `_site` (including static assets, `img/`, and `docs/`) and deploys to GitHub Pages on push to `main` (live at [greg-2600.github.io/when-what/timeline.html](https://greg-2600.github.io/when-what/timeline.html)).
 
 ## Design notes (the fun part)
 

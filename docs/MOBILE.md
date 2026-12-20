@@ -10,7 +10,7 @@ The app is a PWA first (installable, offline). If App-store presence is desired,
 1. `npm init -y` (if not already) and `npm i @capacitor/core @capacitor/cli`
 2. `npx cap init "Cosmic Timeline" "com.example.cosmictimeline" --web-dir .`
 3. `npx cap add android` (and/or `ios`)
-4. Copy the static assets (`timeline.html`, `timeline-core.js`, `sw.js`, `manifest.webmanifest`, `icon.svg`, `img/`, `credits.html`) into the web dir.
+4. Copy the static assets (`timeline.html`, `timeline-core.js`, `timeline.js`, `sw.js`, `manifest.webmanifest`, `icon.svg`, `img/`, `credits.html`, `sitemap.xml`, `robots.txt`) into the web dir.
 5. `npx cap sync`
 6. `npx cap open android` (or `ios`) and build/run from the IDE.
 

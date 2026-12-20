@@ -43,4 +43,4 @@ To add an exception, prefer fixing the code. If a rule truly can't apply, use a 
 
 ## CI (`.github/workflows/ci.yml`)
 
-Push/PR runs: unit tests → **lint (blocking)** → **secret scan (blocking)** → e2e → mobile → screenshot artifacts → Lighthouse budget (advisory). Deploy to Pages runs only on green `main` after unit tests pass.
+Push/PR runs: unit tests (`npm run test:unit`) → lint (`npm run lint`, blocking) → secret scan (`npm run secrets`, blocking) → dependency audit (`npm run audit`, blocking on high/critical) → e2e (`tests/selenium.js`, continue-on-error) → mobile viewport checks (`tests/mobile.js`, continue-on-error) → screenshot artifacts upload → Lighthouse budget (advisory). Deploy to GitHub Pages (`.github/workflows/deploy.yml`) runs on push to `main` after unit tests pass and building `_site`.
