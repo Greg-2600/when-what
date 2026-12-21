@@ -48,3 +48,22 @@ test("eraColor falls back to accent for unknown era", () => {
   assert.equal(core.eraColor("Bogus era"), "#38bdf8");
   assert.equal(core.eraColor("Cosmic origins"), core.ERA_COLORS["Cosmic origins"]);
 });
+
+test("event colors wrap at the palette boundaries", () => {
+  assert.equal(core.eventColor(-1), core.eventColor(M.length - 1));
+  assert.equal(core.eventColor(M.length), core.eventColor(0));
+  assert.equal(core.eventColor(M.length * 2 + 3), core.eventColor(3));
+});
+
+test("alpha colors wrap indices and preserve zero and full opacity", () => {
+  const last = core.eventColor(M.length - 1);
+  const first = core.eventColor(0);
+  assert.equal(core.eventColorAlpha(-1, 0), last.replace(")", " / 0)"));
+  assert.equal(core.eventColorAlpha(M.length, 1), first.replace(")", " / 1)"));
+});
+
+test("eraColor uses the accent fallback for empty and case-mismatched keys", () => {
+  assert.equal(core.eraColor(""), "#38bdf8");
+  assert.equal(core.eraColor("cosmic origins"), "#38bdf8");
+  assert.equal(core.eraColor("Present"), core.ERA_COLORS.Present);
+});
