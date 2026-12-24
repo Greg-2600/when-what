@@ -2956,6 +2956,31 @@ function selectEvent(i) {
     });
   })();
 
+/* ── Surprise me: open a random event visible in the current view ──
+   Candidates are the events whose marker is shown in the active scale
+   mode; when a curriculum filter is active we prefer matching events
+   if any exist. selectEvent() pins the event and updates the permalink. */
+const surpriseBtn = document.getElementById("surprise-btn");
+if (surpriseBtn) {
+  surpriseBtn.addEventListener("click", function () {
+    const visible = [];
+    MILESTONES.forEach(function (m, i) {
+      if (fracFor(i) !== null) visible.push(i);
+    });
+    if (!visible.length) return;
+    let pool = visible;
+    const filterActive = !!document.querySelector(".tag-chip.on");
+    if (filterActive) {
+      const matches = visible.filter(function (i) {
+        return !markerEls[i].classList.contains("dimmed");
+      });
+      if (matches.length) pool = matches;
+    }
+    const pick = TimelineCore.pickRandomMilestone(pool, Math.random);
+    if (pick !== null) selectEvent(pick);
+  });
+}
+
   /* Era legend chips jump to the first event of that era */
 document.getElementById("legend").addEventListener("keydown", (e) => {
   if (e.key !== "Enter" && e.key !== " ") return;
