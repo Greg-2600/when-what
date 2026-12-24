@@ -107,7 +107,7 @@ async function fire(env, type, ev) {
   env.listeners[type](ev);
   await Promise.all(ev.waits);
   // let fire-and-forget cache.put chains settle
-  await new Promise((resolve) => setImmediate(resolve));
+  await new Promise((resolve) => setTimeout(resolve, 0));
   return ev;
 }
 
