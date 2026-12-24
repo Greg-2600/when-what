@@ -465,6 +465,12 @@ body > #bottom-strip, body > .site-footer { flex: none; }
     line-height: 1.55;
   }
 
+  .shortcuts-list {
+    list-style: none;
+    padding: 0;
+    margin: 0;
+  }
+
   .glossary-close {
     position: absolute;
     top: 1.1rem;
@@ -1211,6 +1217,7 @@ body > #bottom-strip, body > .site-footer { flex: none; }
         <option value="it">IT</option>
       </select>
       <div class="controls">
+        <button class="seg" id="shortcuts-help-btn" type="button" title="Keyboard shortcuts (?)" aria-label="Keyboard shortcuts">?</button>
         <button class="seg on" id="mode-deep" type="button" aria-pressed="true" data-i18n="modeDeep">Deep time</button>
         <button class="seg" id="mode-human" type="button" aria-pressed="false" data-i18n="modeCiv">Civilization</button>
         <button class="seg" id="mode-powers" type="button" aria-pressed="false" title="World superpowers and their large events" data-i18n="modePowers">Powers</button>
@@ -1295,6 +1302,15 @@ body > #bottom-strip, body > .site-footer { flex: none; }
     <h2 id="glossary-title">Words to know</h2>
     <p class="gl-sub">The vocabulary of a 13.8-billion-year story — click any chip in a panel for its one-line meaning.</p>
     <div id="glossary-list"></div>
+  </div>
+</div>
+
+<div class="glossary-modal" id="shortcuts-modal" role="dialog" aria-modal="true" aria-labelledby="shortcuts-title" hidden>
+  <div class="glossary-card">
+    <button class="glossary-close" id="shortcuts-close" type="button" aria-label="Close keyboard shortcuts">✕</button>
+    <h2 id="shortcuts-title">Keyboard shortcuts</h2>
+    <p class="gl-sub">Navigate and explore the timeline with your keyboard.</p>
+    <ul class="shortcuts-list" id="shortcuts-list"></ul>
   </div>
 </div>
 
