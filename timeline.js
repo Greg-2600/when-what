@@ -9,7 +9,7 @@
    yearsAgo: years before present (present = 0).
    era: broad cosmic/geological/human era.
    ------------------------------------------------------------- */
-const { MILESTONES, ERA_COLORS, formatTime, formatShort, MAX_YEARS, HUMAN_MAX, LEARN_MORE, GLOSSARY, ERA_INFO, CURRICULUM_TAGS, curriculumTagsFor } = TimelineCore;
+const { MILESTONES, ERA_COLORS, formatTime, formatShort, MAX_YEARS, HUMAN_MAX, LEARN_MORE, GLOSSARY, ERA_INFO, CURRICULUM_TAGS, curriculumTagsFor, KEYBOARD_SHORTCUTS } = TimelineCore;
 
 function eventColor(i) { return TimelineCore.eventColor(i); }
 function eventColorAlpha(i, a) { return TimelineCore.eventColorAlpha(i, a); }
@@ -3132,6 +3132,50 @@ markerEls.forEach(function (el) {
   ["mouseenter", "click"].forEach(function (evt) {
     el.addEventListener(evt, function () { if (tourTimer) stopTour(); });
   });
+});
+
+/* -------------------------------------------------------------
+   Keyboard shortcuts help
+   ------------------------------------------------------------- */
+const shortcutsBtn = document.getElementById("shortcuts-help-btn");
+const shortcutsModal = document.getElementById("shortcuts-modal");
+const shortcutsCloseBtn = document.getElementById("shortcuts-close");
+const shortcutsList = document.getElementById("shortcuts-list");
+
+function openShortcuts() {
+  shortcutsList.innerHTML = "";
+  KEYBOARD_SHORTCUTS.forEach(function (shortcut) {
+    const item = document.createElement("li");
+    item.className = "glossary-item";
+    const keys = document.createElement("b");
+    keys.textContent = shortcut.keys;
+    const description = document.createElement("p");
+    description.textContent = shortcut.description;
+    item.appendChild(keys);
+    item.appendChild(description);
+    shortcutsList.appendChild(item);
+  });
+  shortcutsModal.hidden = false;
+  openModalFocus(shortcutsModal, function () { shortcutsCloseBtn.focus(); });
+}
+
+function closeShortcuts() {
+  shortcutsModal.hidden = true;
+  closeModalFocus(shortcutsModal);
+}
+
+shortcutsBtn.addEventListener("click", openShortcuts);
+shortcutsCloseBtn.addEventListener("click", closeShortcuts);
+shortcutsModal.addEventListener("click", function (e) {
+  if (e.target === shortcutsModal) closeShortcuts();
+});
+document.addEventListener("keydown", function (e) {
+  if (e.key === "Escape" && !shortcutsModal.hidden) closeShortcuts();
+  if (e.key !== "?" || !shortcutsModal.hidden || e.ctrlKey || e.metaKey || e.altKey) return;
+  const tag = (e.target && e.target.tagName) || "";
+  if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
+  e.preventDefault();
+  openShortcuts();
 });
 
 /* -------------------------------------------------------------

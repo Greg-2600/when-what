@@ -14,6 +14,17 @@
 })(typeof self !== "undefined" ? self : this, function () {
   "use strict";
 
+const KEYBOARD_SHORTCUTS = [
+  { keys: "← / →", description: "Move to the previous or next event in the timeline, detail panel, or reader." },
+  { keys: "+ / = / ↑", description: "Zoom in on the timeline." },
+  { keys: "- / _ / ↓", description: "Zoom out on the timeline." },
+  { keys: "Enter / Space", description: "Open the focused timeline event." },
+  { keys: "Enter", description: "Open the first search result while searching." },
+  { keys: "Escape", description: "Close the open panel or dialog; clear and close search when searching." },
+  { keys: "Tab / Shift+Tab", description: "Move through dialog controls; focus stays inside the open dialog." },
+  { keys: "?", description: "Open this keyboard shortcuts help dialog." },
+];
+
 const MILESTONES = [
   {
     title: "The Big Bang",
@@ -8240,6 +8251,7 @@ const MILESTONES = [
 
   return {
     MILESTONES: MILESTONES, STRINGS: STRINGS,
+    KEYBOARD_SHORTCUTS: KEYBOARD_SHORTCUTS,
     ERA_COLORS: ERA_COLORS,
     ERA_HUES: ERA_HUES,
     ERA_INFO: ERA_INFO,
