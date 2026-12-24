@@ -23,3 +23,13 @@ test("searchMilestones is deterministic", () => {
   const b = core.searchMilestones("space");
   assert.deepEqual(a, b);
 });
+
+test("searchMilestones returns no results for empty or whitespace-only queries", () => {
+  assert.deepEqual(core.searchMilestones(""), []);
+  assert.deepEqual(core.searchMilestones(" \t\n "), []);
+});
+
+test("searchMilestones ignores case and extra whitespace", () => {
+  assert.deepEqual(core.searchMilestones("  MOON  "), core.searchMilestones("moon"));
+  assert.deepEqual(core.searchMilestones(" FIRST   LIFE "), core.searchMilestones("first life"));
+});

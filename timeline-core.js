@@ -6650,6 +6650,17 @@ const MILESTONES = [
     return m.yearsAgo <= HUMAN_MAX && m.era !== "Biblical" && m.era !== "World Powers";
   }
 
+  /* Pick one element of list at random using rng() (a function like
+     Math.random returning [0,1)). Returns null for an empty/invalid
+     list or a missing/invalid rng, so callers never crash. */
+  function pickRandomMilestone(list, rng) {
+    if (!Array.isArray(list) || list.length === 0) return null;
+    if (typeof rng !== "function") return null;
+    const r = rng();
+    const i = Math.floor(r * list.length);
+    return list[Math.min(list.length - 1, Math.max(0, i))];
+  }
+
   function formatTime(yearsAgo) {
     if (yearsAgo === 0) return "Present";
     if (yearsAgo < 1000) return Math.round(yearsAgo) + " years ago";
@@ -8247,6 +8258,7 @@ const MILESTONES = [
     assignTiers: assignTiers,
     glossaryTermsFor: glossaryTermsFor,
     visibleInCivilization: visibleInCivilization,
+    pickRandomMilestone: pickRandomMilestone,
     CURRICULUM_TAGS: CURRICULUM_TAGS,
     curriculumTagsFor: curriculumTagsFor,
     makeQuiz: makeQuiz,
