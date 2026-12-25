@@ -8138,6 +8138,47 @@ const MILESTONES = [
       .replace(/^-+|-+$/g, "");
   }
 
+  /* -------------------------------------------------------------
+     Data export: turn a list of milestones into CSV (RFC 4180
+     quoting) or pretty-printed JSON so teachers and researchers
+     can download the timeline. Pure! Same fields in both formats:
+     slug, title, era, yearsAgo, date, curriculum.
+     ------------------------------------------------------------- */
+  const EXPORT_FIELDS = ["slug", "title", "era", "yearsAgo", "date", "curriculum"];
+
+  function exportRow(m) {
+    return {
+      slug: slugify(m.title || ""),
+      title: m.title || "",
+      era: m.era || "",
+      yearsAgo: m.yearsAgo,
+      date: formatTime(m.yearsAgo),
+      curriculum: curriculumTagsFor(m).join("; "),
+    };
+  }
+
+  /* Quote a CSV field per RFC 4180 when it contains a comma,
+     a double quote or a newline; double any embedded quotes. */
+  function csvField(value) {
+    const s = String(value);
+    return /[",\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+  }
+
+  function milestonesToCsv(list) {
+    const items = Array.isArray(list) ? list : [];
+    const lines = [EXPORT_FIELDS.map(csvField).join(",")];
+    items.forEach(function (m) {
+      const row = exportRow(m);
+      lines.push(EXPORT_FIELDS.map(function (f) { return csvField(row[f]); }).join(","));
+    });
+    return lines.join("\n");
+  }
+
+  function milestonesToJson(list) {
+    const items = Array.isArray(list) ? list : [];
+    return JSON.stringify(items.map(exportRow), null, 2);
+  }
+
 
   /* -------------------------------------------------------------
      i18n: user-facing strings. English + Italian shipped.
@@ -8282,6 +8323,8 @@ const MILESTONES = [
     scoreVoice: scoreVoice,
     pickBestVoice: pickBestVoice,
     slugify: slugify,
+    milestonesToCsv: milestonesToCsv,
+    milestonesToJson: milestonesToJson,
     searchMilestones: searchMilestones,
     WORLD_LAND: WORLD_LAND,
   };
