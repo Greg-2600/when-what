@@ -2981,6 +2981,37 @@ if (surpriseBtn) {
   });
 }
 
+/* ── Export: download the events visible in this view as CSV or JSON ──
+   "Visible" means the marker is shown in the active scale mode; when a
+   curriculum chip is active we only export the matching events. */
+function exportVisibleEvents(format) {
+  const activeChip = document.querySelector(".tag-chip.on");
+  const activeTag = activeChip ? activeChip.dataset.tag : null;
+  const list = MILESTONES.filter(function (m, i) {
+    if (fracFor(i) === null) return false;
+    if (activeTag !== null && curriculumTagsFor(m).indexOf(activeTag) === -1) return false;
+    return true;
+  });
+  const isCsv = format === "csv";
+  const content = isCsv ? TimelineCore.milestonesToCsv(list) : TimelineCore.milestonesToJson(list);
+  const blob = new Blob([content], { type: isCsv ? "text/csv" : "application/json" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = "cosmic-timeline-events." + (isCsv ? "csv" : "json");
+  document.body.appendChild(a); a.click(); document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+}
+
+const exportCsvBtn = document.getElementById("export-csv-btn");
+if (exportCsvBtn) {
+  exportCsvBtn.addEventListener("click", function () { exportVisibleEvents("csv"); });
+}
+const exportJsonBtn = document.getElementById("export-json-btn");
+if (exportJsonBtn) {
+  exportJsonBtn.addEventListener("click", function () { exportVisibleEvents("json"); });
+}
+
   /* Era legend chips jump to the first event of that era */
 document.getElementById("legend").addEventListener("keydown", (e) => {
   if (e.key !== "Enter" && e.key !== " ") return;
