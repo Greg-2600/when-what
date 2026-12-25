@@ -54,9 +54,47 @@ test("milestonesToJson pretty-prints the same fields as the CSV", () => {
   assert.deepEqual(JSON.parse(JSON.stringify(parsed)), parsed);
 });
 
-test("both exporters handle an empty list and non-array input", () => {
-  assert.equal(core.milestonesToCsv([]), "slug,title,era,yearsAgo,date,curriculum");
+test("both exporters handle empty, null, undefined, and other non-array inputs", () => {
+  const emptyCsv = "slug,title,era,yearsAgo,date,curriculum";
+  const invalidInputs = [null, undefined, {}, "not a milestone list", 42];
+
+  assert.equal(core.milestonesToCsv([]), emptyCsv);
   assert.equal(core.milestonesToJson([]), "[]");
-  assert.equal(core.milestonesToCsv(null), "slug,title,era,yearsAgo,date,curriculum");
-  assert.equal(core.milestonesToJson(undefined), "[]");
+  for (const input of invalidInputs) {
+    assert.equal(core.milestonesToCsv(input), emptyCsv);
+    assert.equal(core.milestonesToJson(input), "[]");
+  }
+});
+
+test("both exporters handle milestones with missing titles, eras, or curriculum tags", () => {
+  const list = [
+    { era: "Unmapped era", yearsAgo: 0 },
+    { title: "Unmapped milestone", yearsAgo: 10 },
+    { title: "No mapped tags", era: "Unmapped era", yearsAgo: 20 },
+  ];
+  const expected = [
+    { slug: "", title: "", era: "Unmapped era", yearsAgo: 0, date: "Present", curriculum: "" },
+    { slug: "unmapped-milestone", title: "Unmapped milestone", era: "", yearsAgo: 10, date: "10 years ago", curriculum: "" },
+    { slug: "no-mapped-tags", title: "No mapped tags", era: "Unmapped era", yearsAgo: 20, date: "20 years ago", curriculum: "" },
+  ];
+
+  assert.deepEqual(JSON.parse(core.milestonesToJson(list)), expected);
+  assert.deepEqual(core.milestonesToCsv(list).split("\n"), [
+    "slug,title,era,yearsAgo,date,curriculum",
+    ",,Unmapped era,0,Present,",
+    "unmapped-milestone,Unmapped milestone,,10,10 years ago,",
+    "no-mapped-tags,No mapped tags,Unmapped era,20,20 years ago,",
+  ]);
+});
+
+test("milestonesToCsv quotes CRLF and doubles embedded quotes per RFC 4180", () => {
+  const title = 'A "quoted"\r\nmilestone';
+  const csv = core.milestonesToCsv([{
+    title,
+    era: "Test era",
+    yearsAgo: 30,
+  }]);
+
+  assert.ok(csv.includes('"A ""quoted""\r\nmilestone"'));
+  assert.ok(csv.includes('milestone",Test era,30,30 years ago,'));
 });
