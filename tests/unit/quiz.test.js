@@ -1,9 +1,14 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const vm = require("node:vm");
 const core = require("../../timeline-core.js");
 
 const M = core.MILESTONES;
 const ageOf = (title) => M.find((m) => m.title === title).yearsAgo;
+
+const TIMELINE = fs.readFileSync(path.join(__dirname, "..", "..", "timeline.js"), "utf8");
 
 /** deterministic rng: cycles a simple LCG */
 function seededRng(seed) {
@@ -278,4 +283,377 @@ test("slugify handles empty, punctuation-only, and accented input", () => {
   assert.equal(core.slugify("A & B"), "a-and-b");
   assert.equal(core.slugify("  Lots   Of   Space  "), "lots-of-space");
   assert.equal(core.slugify("Café au Lait"), "caf-au-lait");
+});
+
+/* -------------------------------------------------------------
+   Pool-boundary and invalid-input edge cases (issue #49).
+   Characterization tests: they document the shipped behavior,
+   including quirks, without changing production code.
+   ------------------------------------------------------------- */
+
+/** the first n milestone titles, in data order */
+function poolTitles(n) {
+  return M.slice(0, n).map((m) => m.title);
+}
+
+/** filter selecting exactly the first n milestones */
+function titleFilter(n) {
+  const titles = poolTitles(n);
+  return (m) => titles.includes(m.title);
+}
+
+/** rng walking pool positions 0,1,2,... in order (fresh draws never retry) */
+function cyclingRng(poolLength) {
+  let step = 0;
+  return () => {
+    const v = ((step % poolLength) + 0.5) / poolLength;
+    step += 1;
+    return v;
+  };
+}
+
+test("makeQuiz length follows the pool-size boundaries (2 per which-first, 3 per pick-oldest)", () => {
+  const expectations = [
+    [1, 0, []], // floor(1/2) = 0 rounds allowed
+    [2, 1, ["which-first"]],
+    [3, 1, ["which-first"]], // floor(3/2) = 1 round
+    [4, 1, ["which-first"]], // round 2 would need 3 more events than the pool can spare
+    [5, 2, ["which-first", "pick-oldest"]], // 2 + 3 = 5: the pool is consumed exactly
+    [8, 3, ["which-first", "pick-oldest", "which-first"]], // 2+3+2 = 7; a 4th would need 10
+  ];
+  expectations.forEach(([poolSize, wantLen, wantTypes]) => {
+    const qs = core.makeQuiz(50, cyclingRng(poolSize), titleFilter(poolSize));
+    assert.equal(qs.length, wantLen, "pool " + poolSize);
+    assert.deepEqual(qs.map((q) => q.type), wantTypes, "pool " + poolSize);
+  });
+  // a five-event pool is consumed exactly: every event appears once
+  const qs5 = core.makeQuiz(50, cyclingRng(5), titleFilter(5));
+  assert.deepEqual(qs5.flatMap((q) => q.options).slice().sort(), poolTitles(5).slice().sort());
+});
+
+test("makeOrderQuiz needs four fresh events per question (pool/4 boundary)", () => {
+  [[1, 0], [2, 0], [3, 0], [4, 1], [5, 1], [8, 2]].forEach(([poolSize, want]) => {
+    const qs = core.makeOrderQuiz(50, cyclingRng(poolSize), titleFilter(poolSize));
+    assert.equal(qs.length, want, "pool " + poolSize);
+    qs.forEach((q) => assert.equal(q.options.length, 4));
+  });
+  // at exactly four events the single question must use the whole pool
+  const qs4 = core.makeOrderQuiz(50, cyclingRng(4), titleFilter(4));
+  assert.deepEqual(qs4[0].options.slice().sort(), poolTitles(4).slice().sort());
+});
+
+test("makeImageQuiz also caps at pool/4 and consumes the pool at size four", () => {
+  [[3, 0], [4, 1], [5, 1], [8, 2]].forEach(([poolSize, want]) => {
+    const qs = core.makeImageQuiz(50, cyclingRng(poolSize), titleFilter(poolSize));
+    assert.equal(qs.length, want, "pool " + poolSize);
+    qs.forEach((q) => assert.equal(q.options.length, 4));
+  });
+  const qs4 = core.makeImageQuiz(50, cyclingRng(4), titleFilter(4));
+  assert.deepEqual(qs4[0].options.slice().sort(), poolTitles(4).slice().sort(),
+    "one correct + three distractors = the whole pool");
+});
+
+test("makeEraQuiz yields one question per pool event, up to the pool size", () => {
+  [[1, 1], [2, 2], [3, 3], [5, 5]].forEach(([poolSize, want]) => {
+    const qs = core.makeEraQuiz(50, cyclingRng(poolSize), titleFilter(poolSize));
+    assert.equal(qs.length, want, "pool " + poolSize);
+    assert.equal(new Set(qs.map((q) => q.question)).size, want, "one question per distinct event");
+  });
+});
+
+test("duplicate yearsAgo: a which-first tie makes the second-drawn event the answer", () => {
+  const titles = poolTitles(2);
+  const saved = [M[0].yearsAgo, M[1].yearsAgo];
+  try {
+    M[0].yearsAgo = 42;
+    M[1].yearsAgo = 42;
+    const qs = core.makeQuiz(1, cyclingRng(2), titleFilter(2));
+    assert.equal(qs.length, 1);
+    const q = qs[0];
+    assert.equal(q.type, "which-first");
+    assert.deepEqual(q.options, titles, "draw order follows the cycling rng");
+    assert.equal(q.answer, titles[1], "a tie resolves to the second-drawn event");
+    assert.equal(q.answerIndex, 1);
+    assert.ok(q.fact.includes("Present"), "the zero gap formats as 'Present': " + q.fact);
+  } finally {
+    M[0].yearsAgo = saved[0];
+    M[1].yearsAgo = saved[1];
+  }
+});
+
+test("duplicate yearsAgo: a pick-oldest tie keeps the first-drawn of the tied pair", () => {
+  const titles = poolTitles(5);
+  const saved = M.slice(0, 5).map((m) => m.yearsAgo);
+  try {
+    M[0].yearsAgo = 10;
+    M[1].yearsAgo = 5;
+    M[2].yearsAgo = 100; // tied max, drawn first among the picks
+    M[3].yearsAgo = 100; // tied max, drawn second
+    M[4].yearsAgo = 1;
+    const qs = core.makeQuiz(2, cyclingRng(5), titleFilter(5));
+    assert.equal(qs.length, 2);
+    assert.equal(qs[0].type, "which-first");
+    assert.equal(qs[1].type, "pick-oldest");
+    const q = qs[1];
+    assert.deepEqual(q.options, [titles[2], titles[3], titles[4]]);
+    assert.equal(q.answer, titles[2], "the first-drawn of the tied pair wins");
+    assert.equal(q.answerIndex, 0);
+    assert.ok(q.fact.includes("Present"), "the tied runner-up leaves a zero gap: " + q.fact);
+  } finally {
+    M.slice(0, 5).forEach((m, i) => { m.yearsAgo = saved[i]; });
+  }
+});
+
+test("duplicate yearsAgo: the order quiz keeps tied events adjacent at the front", () => {
+  const titles = poolTitles(4);
+  const saved = M.slice(0, 4).map((m) => m.yearsAgo);
+  try {
+    M[0].yearsAgo = 50;
+    M[1].yearsAgo = 50;
+    M[2].yearsAgo = 20;
+    M[3].yearsAgo = 5;
+    const qs = core.makeOrderQuiz(1, cyclingRng(4), titleFilter(4));
+    assert.equal(qs.length, 1);
+    const ages = qs[0].correctOrder.map((t) => M.find((m) => m.title === t).yearsAgo);
+    ages.forEach((a, i) => {
+      if (i > 0) assert.ok(ages[i - 1] >= a, "oldest first, ties allowed");
+    });
+    assert.deepEqual(qs[0].correctOrder.slice(0, 2).slice().sort(), [titles[0], titles[1]].sort(),
+      "the tied pair leads the ordering");
+    assert.equal(qs[0].answer, qs[0].correctOrder.join(" → "));
+  } finally {
+    M.slice(0, 4).forEach((m, i) => { m.yearsAgo = saved[i]; });
+  }
+});
+
+test("which-first feedback embeds the signed gap (younger minus older) as it ships today", () => {
+  const qs = core.makeQuiz(4, seededRng(7));
+  const firsts = qs.filter((q) => q.type === "which-first");
+  assert.ok(firsts.length >= 1, "round includes a which-first");
+  firsts.forEach((q) => {
+    const ages = q.options.map(ageOf);
+    const winnerAge = Math.max(...ages);
+    const loserAge = Math.min(...ages);
+    assert.notEqual(winnerAge, loserAge, "real data has no duplicate yearsAgo");
+    assert.ok(q.fact.includes(core.formatTime(loserAge - winnerAge)),
+      "fact embeds the negative gap: " + q.fact);
+  });
+});
+
+test("count coercion: numeric strings, floats, and NaN hit the clamp or fall back", () => {
+  assert.equal(core.makeQuiz("3", seededRng(1)).length, 3, "numeric string coerces");
+  assert.equal(core.makeQuiz(2.5, seededRng(1)).length, 3, "k < 2.5 runs three rounds");
+  assert.equal(core.makeQuiz(NaN, seededRng(1)).length, 5, "NaN is falsy -> default 5");
+  assert.deepEqual(core.makeQuiz("abc", seededRng(1)), [], "NaN round count -> no questions");
+  assert.deepEqual(core.makeOrderQuiz("abc", seededRng(1)), []);
+  assert.deepEqual(core.makeImageQuiz("abc", seededRng(1)), []);
+  assert.deepEqual(core.makeEraQuiz("abc", seededRng(1)), []);
+  assert.equal(core.makeOrderQuiz(2.9, seededRng(1)).length, 3);
+  assert.equal(core.makeImageQuiz(2.9, seededRng(1)).length, 3);
+});
+
+test("an Infinity count exhausts the supply to the maximum question count", () => {
+  const qs = core.makeQuiz(Infinity, seededRng(9));
+  // supply oracle: which-first needs 2 fresh events, pick-oldest needs 3, alternating
+  let used = 0;
+  let k = 0;
+  while (used + (k % 2 === 0 ? 2 : 3) <= M.length) {
+    used += (k % 2 === 0 ? 2 : 3);
+    k += 1;
+  }
+  assert.equal(qs.length, k, "capped by the event supply, not by the request");
+  const mentioned = qs.flatMap((q) => q.options);
+  assert.equal(new Set(mentioned).size, mentioned.length, "no event repeats");
+  assert.ok(mentioned.length <= M.length, "never invents events");
+});
+
+test("non-function filters are ignored and fall back to the full pool", () => {
+  assert.equal(core.makeQuiz(2, seededRng(1), "nope").length, 2);
+  assert.equal(core.makeQuiz(2, seededRng(1), null).length, 2);
+  assert.equal(core.makeQuiz(2, seededRng(1), undefined).length, 2);
+  assert.equal(core.makeEraQuiz(3, seededRng(1), 42).length, 3);
+  assert.equal(core.makeOrderQuiz(1, seededRng(1), {}).length, 1);
+  assert.equal(core.makeImageQuiz(1, seededRng(1), []).length, 1);
+  const titleSet = new Set(M.map((m) => m.title));
+  core.makeQuiz(3, seededRng(4), "not a filter").forEach((q) => {
+    q.options.forEach((o) => assert.ok(titleSet.has(o), "option is a real event: " + o));
+  });
+});
+
+test("rng output outside [0,1) throws instead of fabricating an event", () => {
+  // an out-of-range draw indexes past (or before) the pool; the next draw must
+  // succeed so the generator fails fast with a TypeError instead of spinning
+  let n1 = 0;
+  const above = () => { n1 += 1; return n1 === 1 ? 1.0 : 0.25; };
+  assert.throws(() => core.makeQuiz(1, above), TypeError, "rng() === 1.0");
+  let n2 = 0;
+  const below = () => { n2 += 1; return n2 === 1 ? -0.5 : 0.25; };
+  assert.throws(() => core.makeQuiz(1, below), TypeError, "rng() < 0");
+});
+
+/* -------------------------------------------------------------
+   Page-side quiz scoring (timeline.js), exercised offline by
+   extracting the real functions into a vm sandbox with DOM stubs
+   (same pattern as tests/unit/timeline-page-edge.test.js).
+   ------------------------------------------------------------- */
+
+function functionSource(name) {
+  const start = TIMELINE.indexOf(`function ${name}(`);
+  assert.notEqual(start, -1, `${name} function exists`);
+  const end = TIMELINE.indexOf("\n}\n", start);
+  assert.notEqual(end, -1, `${name} function ends`);
+  return TIMELINE.slice(start, end + 2);
+}
+
+function quizNextListenerSource() {
+  const m = TIMELINE.match(/quizNext\.addEventListener\("click", function \(\) \{[\s\S]*?\n\}\);/);
+  assert.ok(m, "quizNext click listener exists");
+  return m[0];
+}
+
+/** sandbox with the real answerQuiz() bound to stubbed quiz DOM state */
+function answerQuizHarness(numButtons, questions, pos) {
+  const buttons = [];
+  for (let i = 0; i < numButtons; i += 1) {
+    const added = [];
+    buttons.push({ disabled: false, added, classList: { add: (c) => added.push(c) } });
+  }
+  const ctx = {
+    buttons,
+    quizOptions: { querySelectorAll: () => buttons },
+    quizProgress: { textContent: "" },
+    quizFeedback: { hidden: true, textContent: "" },
+    quizNext: { hidden: true, textContent: "" },
+    quizScore: 0,
+    teacherModeActive: false,
+    teacherScores: [],
+    quizPos: pos || 0,
+    quizQuestions: questions || [],
+  };
+  vm.createContext(ctx);
+  vm.runInContext(functionSource("answerQuiz"), ctx);
+  return ctx;
+}
+
+/** sandbox with the real quizNext click listener; fires it and returns state */
+function quizNextHarness(score, total, pos) {
+  const ctx = {
+    quizPos: pos,
+    quizScore: score,
+    quizQuestions: new Array(total).fill(null),
+    quizProgress: { textContent: "" },
+    quizQuestion: { textContent: "" },
+    quizOptions: { innerHTML: "stale", appendChild: (el) => { ctx.appended = el; } },
+    quizFeedback: { hidden: false },
+    quizNext: {
+      hidden: false,
+      addEventListener: (_evt, fn) => { ctx.onadv = fn; },
+    },
+    document: {
+      createElement: () => ({
+        addEventListener: () => { /* the New quiz button is never clicked here */ },
+      }),
+    },
+    renderQuizQuestion: () => { ctx.rendered = (ctx.rendered || 0) + 1; },
+    openQuiz: () => { ctx.openQuizCalled = true; },
+    rendered: 0,
+    appended: null,
+    openQuizCalled: false,
+  };
+  vm.createContext(ctx);
+  vm.runInContext(quizNextListenerSource(), ctx);
+  ctx.onadv();
+  return ctx;
+}
+
+test("answerQuiz: a correct click scores one point, locks the buttons, and offers Next", () => {
+  const q = {
+    type: "which-first",
+    question: "Which happened FIRST?",
+    answer: "B",
+    answerIndex: 1,
+    fact: "B came first!",
+  };
+  const ctx = answerQuizHarness(3, [q, q, q], 0);
+  ctx.answerQuiz(q, 1, ctx.buttons[1]);
+  assert.equal(ctx.quizScore, 1);
+  ctx.buttons.forEach((b) => assert.equal(b.disabled, true, "every option locks after answering"));
+  assert.ok(ctx.buttons[1].added.includes("correct"), "the true answer is highlighted");
+  assert.equal(ctx.buttons[0].added.includes("wrong"), false);
+  assert.equal(ctx.quizFeedback.hidden, false);
+  assert.ok(ctx.quizFeedback.textContent.startsWith("✔ Correct! "));
+  assert.ok(ctx.quizFeedback.textContent.endsWith("B came first!"));
+  assert.equal(ctx.quizNext.textContent, "Next question ▶", "questions remain");
+  assert.equal(ctx.quizProgress.textContent, "Question 1 of 3 · Score 1");
+});
+
+test("answerQuiz: invalid answer inputs never score and are marked wrong", () => {
+  const q = { type: "pick-oldest", question: "Q", answer: "B", answerIndex: 1, fact: "B is oldest." };
+  [-1, 3, 99, 1.5, NaN, "1", null, undefined].forEach((bad) => {
+    const ctx = answerQuizHarness(3, [q], 0);
+    ctx.answerQuiz(q, bad, ctx.buttons[0]);
+    assert.equal(ctx.quizScore, 0, "bad answer " + String(bad) + " must not score");
+    assert.ok(ctx.buttons[1].added.includes("correct"), "the true answer is revealed");
+    assert.ok(ctx.buttons[0].added.includes("wrong"), "the clicked wrong option is flagged");
+    assert.ok(ctx.quizFeedback.textContent.startsWith("✘ Not quite — "));
+    assert.equal(ctx.quizNext.textContent, "See result ▶", "single question -> see result");
+    assert.equal(ctx.teacherScores.length, 0, "teacher mode off by default");
+  });
+});
+
+test("answerQuiz: teacher mode records a 1/0 row per answer", () => {
+  const q = { question: "Q1", answer: "B", answerIndex: 1, fact: "f" };
+  const ctx = answerQuizHarness(2, [q], 0);
+  ctx.teacherModeActive = true;
+  ctx.answerQuiz(q, 1, ctx.buttons[0]);
+  ctx.answerQuiz(q, 0, ctx.buttons[1]);
+  // rows come from the vm realm, so normalize prototypes before a strict compare
+  const rows = ctx.teacherScores.map((s) => ({ q: s.q, a: s.a, score: s.score }));
+  assert.deepEqual(rows, [
+    { q: "Q1", a: "B", score: 1 },
+    { q: "Q1", a: "B", score: 0 },
+  ]);
+});
+
+test("quiz result screen: perfect / solid / explore thresholds at the boundaries", () => {
+  const cases = [
+    [4, 4, "perfect"], // full score wins even though 4 >= 4/2 also holds
+    [2, 4, "solid"], // exactly half of an even round
+    [1, 4, "explore"], // just below half
+    [5, 5, "perfect"],
+    [3, 5, "solid"], // half rounds up: 3 >= 2.5
+    [2, 5, "explore"], // 2 < 2.5
+    [1, 1, "perfect"], // a single question can only be perfect
+    [1, 2, "solid"], // exactly half of two
+    [2, 3, "solid"],
+    [1, 3, "explore"],
+    [0, 3, "explore"], // a blank round still lands on a message
+  ];
+  cases.forEach(([score, total, band]) => {
+    const ctx = quizNextHarness(score, total, total - 1);
+    const text = ctx.quizQuestion.textContent;
+    assert.ok(text.startsWith(score + "/" + total + " — "), "header for " + score + "/" + total + ": " + text);
+    if (band === "perfect") {
+      assert.ok(text.includes("perfect! You are a time traveller."), text);
+    } else if (band === "solid") {
+      assert.ok(text.includes("solid work, historian!"), text);
+      assert.equal(text.includes("perfect!"), false, text);
+    } else {
+      assert.ok(text.includes("a reason to keep exploring"), text);
+    }
+    assert.equal(ctx.quizProgress.textContent, "Score " + score + " / " + total);
+    assert.equal(ctx.quizFeedback.hidden, true);
+    assert.equal(ctx.quizNext.hidden, true);
+    assert.equal(ctx.quizOptions.innerHTML, "", "options are cleared");
+    assert.equal(ctx.appended.textContent, "🔁 New quiz", "retry button offered");
+    assert.equal(ctx.openQuizCalled, false, "retry is wired, not fired");
+  });
+});
+
+test("quiz Next mid-round advances and re-renders instead of showing the result", () => {
+  const ctx = quizNextHarness(1, 3, 0);
+  assert.equal(ctx.quizPos, 1, "position advanced");
+  assert.equal(ctx.rendered, 1, "next question rendered");
+  assert.equal(ctx.quizQuestion.textContent, "", "result text untouched");
+  assert.equal(ctx.quizNext.hidden, false, "Next stays visible mid-round");
 });
