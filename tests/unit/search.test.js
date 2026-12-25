@@ -33,3 +33,16 @@ test("searchMilestones ignores case and extra whitespace", () => {
   assert.deepEqual(core.searchMilestones("  MOON  "), core.searchMilestones("moon"));
   assert.deepEqual(core.searchMilestones(" FIRST   LIFE "), core.searchMilestones("first life"));
 });
+
+test("searchMilestones handles edge cases like null, undefined, numeric, and special character queries safely", () => {
+  assert.deepEqual(core.searchMilestones(null), []);
+  assert.deepEqual(core.searchMilestones(undefined), []);
+  assert.deepEqual(core.searchMilestones(), []);
+  assert.deepEqual(core.searchMilestones(123), []);
+  assert.deepEqual(core.searchMilestones("!@#$%^&*()"), []);
+});
+
+test("searchMilestones respects limit parameter", () => {
+  const results = core.searchMilestones("space", 2);
+  assert.ok(Array.isArray(results) && results.length <= 2, "respects limit <= 2");
+});
