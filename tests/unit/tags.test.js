@@ -106,3 +106,57 @@ test("each call returns a fresh array that is safe to mutate", () => {
   assert.notEqual(core.curriculumTagsFor(core.MILESTONES[0]), tags);
   assert.deepEqual(core.curriculumTagsFor(core.MILESTONES[0]), expected);
 });
+
+/* -------------------------------------------------------------
+   Tag filtering edge cases (#54)
+   ------------------------------------------------------------- */
+
+// Mirrors the curriculum chip filter in timeline.js: a null tag means
+// "no filter" and everything shows; otherwise only events whose tags
+// include the active tag stay lit.
+function eventsWithTag(tag) {
+  return core.MILESTONES.filter((m) => tag === null || core.curriculumTagsFor(m).indexOf(tag) !== -1);
+}
+
+test("a null filter shows every event", () => {
+  assert.equal(eventsWithTag(null).length, core.MILESTONES.length);
+});
+
+test("an empty tag list matches nothing and never throws", () => {
+  assert.equal(eventsWithTag("").length, 0);
+  // Events with an empty tag list (unmapped era + title) never match a filter.
+  const unmapped = core.curriculumTagsFor({ title: "Unregistered Event", era: "Not An Era" });
+  assert.equal(unmapped.length, 0);
+  core.CURRICULUM_TAGS.forEach((t) => assert.equal(unmapped.indexOf(t), -1));
+});
+
+test("chip matching is case-sensitive, tag search is case-insensitive", () => {
+  // Chips compare tags exactly...
+  assert.ok(eventsWithTag("astronomy & space").length >= 1);
+  assert.equal(eventsWithTag("Astronomy & Space").length, 0);
+  assert.equal(eventsWithTag("ASTRONOMY & SPACE").length, 0);
+  // ...but tags join the search corpus, which lowercases queries, so
+  // tag words match regardless of case.
+  const upper = core.searchMilestones("ASTRONOMY");
+  assert.deepEqual(upper, core.searchMilestones("astronomy"));
+  assert.ok(
+    upper.some((i) => core.curriculumTagsFor(core.MILESTONES[i]).includes("astronomy & space")),
+    "no astronomy-tagged event in results"
+  );
+});
+
+test("duplicate tags from era defaults and overrides collapse to one entry", () => {
+  // The Big Bang's era defaults and its override list the same two tags.
+  const bigBang = core.MILESTONES.find((m) => m.title === "The Big Bang");
+  const tags = core.curriculumTagsFor(bigBang);
+  assert.deepEqual(tags, ["astronomy & space", "physics & chemistry"]);
+  assert.equal(new Set(tags).size, tags.length);
+});
+
+test("filtering by an unknown tag matches nothing", () => {
+  assert.equal(eventsWithTag("astrology & magic").length, 0);
+  assert.equal(eventsWithTag("quantum basket weaving").length, 0);
+  // Every real tag still matches at least one event, so empty results
+  // are specific to unknown (or mis-cased) tags.
+  core.CURRICULUM_TAGS.forEach((t) => assert.ok(eventsWithTag(t).length >= 1, `no events for ${t}`));
+});
