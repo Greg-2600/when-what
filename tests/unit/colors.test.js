@@ -67,3 +67,39 @@ test("eraColor uses the accent fallback for empty and case-mismatched keys", () 
   assert.equal(core.eraColor("cosmic origins"), "#38bdf8");
   assert.equal(core.eraColor("Present"), core.ERA_COLORS.Present);
 });
+
+test("eraColor falls back to the accent for null, undefined, and non-string keys", () => {
+  assert.equal(core.eraColor(null), "#38bdf8");
+  assert.equal(core.eraColor(undefined), "#38bdf8");
+  assert.equal(core.eraColor(42), "#38bdf8");
+  assert.equal(core.eraColor(null), core.eraColor(undefined));
+});
+
+test("eventColor treats empty and null indices as zero and stays deterministic", () => {
+  assert.equal(core.eventColor(""), core.eventColor(0));
+  assert.equal(core.eventColor(null), core.eventColor(0));
+  const c = core.eventColor(7);
+  assert.equal(core.eventColor(7), c, "repeat calls must return the same string");
+  assert.equal(core.eventColor(7), core.eventColor(7));
+});
+
+test("eventColorAlpha is deterministic for identical inputs", () => {
+  const a = core.eventColorAlpha(11, 0.42);
+  assert.equal(core.eventColorAlpha(11, 0.42), a);
+  assert.equal(a, core.eventColorAlpha(11, 0.42));
+  assert.notEqual(a, core.eventColorAlpha(12, 0.42), "different events must not share a color");
+});
+
+test("eraColor always returns a well-formed six-digit hex color", () => {
+  const hex = /^#[0-9a-f]{6}$/i;
+  Object.values(core.ERA_COLORS).forEach((c) => assert.match(c, hex, `bad era color ${c}`));
+  assert.match(core.eraColor("NoSuchEra"), hex);
+  assert.match(core.eraColor(null), hex);
+});
+
+test("eventColorAlpha keeps valid hsl formatting across alpha values", () => {
+  [0, 0.05, 0.5, 1].forEach((a) => {
+    const c = core.eventColorAlpha(2, a);
+    assert.match(c, new RegExp("^hsl\\(\\d+ \\d+% \\d+% / " + a + "\\)$"), `bad alpha color ${c}`);
+  });
+});
