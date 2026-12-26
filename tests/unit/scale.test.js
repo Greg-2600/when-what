@@ -59,3 +59,69 @@ test("xPosition stays stable and equivalent to fracFor in deep view", () => {
 test("fracFor rejects events beyond the view window instead of wrapping", () => {
   assert.equal(frac(13_800_000_001), null);
 });
+
+/* --- Edge cases (issue #56) ------------------------------------------ */
+
+test("earliest/latest boundary timestamps pin the endpoints of both views", () => {
+  // deep view: present and Big Bang map exactly onto the endpoints
+  assert.equal(frac(0), 1, "present sits at frac 1");
+  assert.equal(frac(DEEP_MAX), 0, "oldest allowed event sits at frac 0");
+  // civilization view: same contract within its own window
+  assert.equal(frac(0, CIVIL_MAX), 1, "present at frac 1 in civilization view");
+  assert.equal(frac(CIVIL_MAX, CIVIL_MAX), 0, "oldest civilization event at frac 0");
+  // one unit past either boundary is rejected, never wrapped or clamped
+  assert.equal(frac(DEEP_MAX + 1), null);
+  assert.equal(frac(CIVIL_MAX + 1, CIVIL_MAX), null);
+  assert.equal(frac(DEEP_MAX + 1, CIVIL_MAX), null);
+});
+
+test("infinite or absurd timestamps are rejected rather than producing NaN positions", () => {
+  assert.equal(frac(Infinity), null, "infinite age is beyond any window");
+  assert.equal(frac(1e15), null, "1 quadrillion years is beyond the deep window");
+  assert.equal(frac(1e300, 1e300), 0, "a huge but finite window still pins frac 0 at its max");
+  assert.equal(frac(0, 1e300), 1, "present still sits at frac 1 in a huge window");
+  const mid = frac(DEEP_MAX, 1e300);
+  assert.ok(Number.isFinite(mid) && mid > 0 && mid < 1, `mid-window frac out of range: ${mid}`);
+});
+
+test("zero-width and negative spans are handled without throwing", () => {
+  // any real event is beyond a zero-width window
+  assert.equal(frac(5, 0), null);
+  // degenerate 0/0 in the log ratio yields NaN, not a bogus position
+  assert.ok(Number.isNaN(frac(0, 0)), "zero span over zero age is NaN");
+  // negative spans: events newer than the (negative) max are rejected,
+  // events older than it cannot take log10 of a negative and give NaN
+  assert.equal(frac(-1, -5), null, "age -1 is beyond a max of -5");
+  assert.ok(Number.isNaN(frac(-10, -5)), "log10 of a negative age is NaN");
+  // documented degenerate behavior: a negative age in the default window
+  // falls through to log10(0) = -Infinity and returns +Infinity
+  assert.equal(frac(-1), Infinity);
+});
+
+test("negative ages are clamped to the present in xPosition", () => {
+  assert.equal(core.xPosition(-1), 1, "age -1 clamps to the present endpoint");
+  assert.equal(core.xPosition(-1000), 1, "deeply negative ages clamp to the present endpoint");
+  assert.equal(core.xPosition(0), 1, "present is the far right");
+  assert.equal(core.xPosition(DEEP_MAX), 0, "oldest allowed event is the far left");
+});
+
+test("extreme scale values stay finite and never wrap around", () => {
+  // far past the window: xPosition extrapolates slightly below zero
+  const beyond = core.xPosition(DEEP_MAX + 1);
+  assert.ok(beyond < 0 && beyond > -1e-9, `beyond-window position wrapped: ${beyond}`);
+  // absurdly large but finite ages produce a finite (negative) position
+  const huge = core.xPosition(1e300);
+  assert.ok(Number.isFinite(huge) && huge < 0, `huge age produced non-finite position: ${huge}`);
+  // a two-point window (0..1 year) still resolves both endpoints
+  assert.equal(frac(1, 1), 0, "max of a tiny window sits at frac 0");
+  assert.equal(frac(0, 1), 1, "present in a tiny window sits at frac 1");
+});
+
+test("NaN and infinite inputs yield NaN instead of bogus positions", () => {
+  assert.ok(Number.isNaN(frac(NaN)), "NaN age in the default window is NaN");
+  assert.ok(Number.isNaN(frac(NaN, CIVIL_MAX)), "NaN age in the civilization window is NaN");
+  assert.ok(Number.isNaN(frac(5, NaN)), "NaN window max is NaN");
+  assert.ok(Number.isNaN(frac(-Infinity)), "log10 of -Infinity age is NaN");
+  assert.ok(Number.isNaN(core.xPosition(NaN)), "NaN age through xPosition is NaN");
+  assert.equal(core.xPosition(Infinity), -Infinity, "infinite age extrapolates off the left edge");
+});
