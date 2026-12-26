@@ -1,6 +1,19 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const vm = require("node:vm");
 const core = require("../../timeline-core.js");
+
+const TIMELINE = fs.readFileSync(path.join(__dirname, "..", "..", "timeline.js"), "utf8");
+
+function functionSource(name) {
+  const start = TIMELINE.indexOf(`function ${name}(`);
+  assert.notEqual(start, -1, `${name} function exists`);
+  const end = TIMELINE.indexOf("\n  }", start);
+  assert.notEqual(end, -1, `${name} function ends`);
+  return TIMELINE.slice(start, end + 4);
+}
 
 test("makeRiddleGame produces valid, guessable riddle rounds", () => {
   const qs = core.makeRiddleGame(5);
@@ -117,5 +130,104 @@ test("every authored riddle keeps a full, secret-preserving clue set", () => {
     assert.equal(r.clues.length, 3, "three clues authored: " + r.answer);
     r.clues.forEach((cl) => assert.ok(typeof cl === "string" && cl.length > 0, "clue text present"));
     assert.ok(r.clues.every((cl) => !cl.includes(r.answer)), "clues must not name the answer: " + r.answer);
+  });
+});
+
+test("empty and small riddle supplies produce only the available rounds", () => {
+  const original = core.RIDDLES.slice();
+  try {
+    core.RIDDLES.splice(0);
+    assert.deepEqual(core.makeRiddleGame(5, () => 0), [], "empty supply gives no rounds");
+
+    core.RIDDLES.push(...original.slice(0, 1));
+    const one = core.makeRiddleGame(5, () => 0);
+    assert.equal(one.length, 1, "one-item supply caps a larger request");
+    assert.deepEqual(one[0].clues, original[0].clues);
+    assert.equal(one[0].options.length, 4, "a small supply still has a playable option set");
+
+    core.RIDDLES.push(...original.slice(1, 2));
+    const two = core.makeRiddleGame(5, () => 0);
+    assert.equal(two.length, 2, "two-item supply caps a larger request");
+    assert.equal(new Set(two.map((q) => q.answer)).size, 2, "small rounds do not repeat answers");
+  } finally {
+    core.RIDDLES.splice(0, core.RIDDLES.length, ...original);
+  }
+});
+
+test("riddle clues render from the first through last hint", () => {
+  const q = core.makeRiddleGame(1, () => 0)[0];
+  const ctx = {
+    riddleQuestions: [q],
+    riddlePos: 0,
+    riddleScore: 0,
+    riddlesProgress: { textContent: "" },
+    riddlesClues: {
+      innerHTML: "stale",
+      children: [],
+      appendChild(el) { this.children.push(el); },
+      insertBefore(el) { this.children.unshift(el); },
+    },
+    riddlesFeedback: { hidden: false },
+    riddlesNext: { hidden: false },
+    riddlesOptions: {
+      innerHTML: "stale",
+      children: [],
+      appendChild(el) { this.children.push(el); },
+    },
+    document: {
+      createElement: () => ({ addEventListener() {} }),
+    },
+  };
+  vm.createContext(ctx);
+  vm.runInContext(functionSource("renderRiddle"), ctx);
+  ctx.renderRiddle();
+
+  const renderedClues = ctx.riddlesClues.children.slice(1).map((el) => el.textContent);
+  assert.equal(renderedClues.length, 3, "all hints render");
+  assert.equal(renderedClues[0], q.clues[0], "first hint is included");
+  assert.equal(renderedClues[2], q.clues[q.clues.length - 1], "last hint is included");
+});
+
+test("repeated guesses are ignored after the first answer", () => {
+  const q = { answer: "B", answerIndex: 1, fact: "B happened." };
+  const buttons = [0, 1].map(() => ({
+    disabled: false,
+    classes: [],
+    classList: { add(c) { this.owner.classes.push(c); } },
+  }));
+  buttons.forEach((button) => { button.classList.owner = button; });
+  const ctx = {
+    riddleAnswered: false,
+    riddleScore: 0,
+    riddlePos: 0,
+    riddleQuestions: [q],
+    riddlesOptions: { querySelectorAll: () => buttons },
+    riddlesFeedback: { hidden: true, textContent: "" },
+    riddlesNext: { hidden: true, textContent: "" },
+    NARRATE_ON: false,
+  };
+  vm.createContext(ctx);
+  vm.runInContext(functionSource("answerRiddle"), ctx);
+  ctx.answerRiddle(q, 1, buttons[1]);
+  ctx.answerRiddle(q, 0, buttons[0]);
+
+  assert.equal(ctx.riddleScore, 1, "a repeat guess cannot score twice");
+  assert.deepEqual(buttons.map((b) => b.disabled), [true, true], "all choices lock after answering");
+  assert.ok(buttons[1].classes.includes("correct"));
+  assert.equal(buttons[0].classes.includes("wrong"), false, "later guesses do not alter feedback");
+});
+
+test("riddle answers and options resolve with case and whitespace normalization", () => {
+  const normalize = (value) => value.trim().toLocaleLowerCase("en");
+  const milestoneTitles = new Map(core.MILESTONES.map((m) => [normalize(m.title), m.title]));
+
+  core.RIDDLES.forEach((r) => {
+    const normalizedTitle = milestoneTitles.get(normalize(`  ${r.answer.toUpperCase()}  `));
+    assert.equal(normalizedTitle, r.answer, "normalized answer resolves to canonical event: " + r.answer);
+    const q = core.makeRiddleGame(core.RIDDLES.length, () => 0).find((round) => round.answer === r.answer);
+    assert.ok(q, "riddle is included in a full round: " + r.answer);
+    assert.ok(q.options.includes(normalizedTitle), "option uses the canonical milestone title");
+    assert.equal(q.options.filter((option) => normalize(` ${option.toUpperCase()} `) === normalize(r.answer)).length,
+      1, "case/space-normalized answer occurs once in options");
   });
 });
