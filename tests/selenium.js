@@ -41,6 +41,15 @@ async function main() {
   options.addArguments("--disable-dev-shm-usage");
 
   const driver = await new Builder().forBrowser("chrome").setChromeOptions(options).build();
+  // Match the screenshot baseline's CSS viewport, not Chrome's outer window.
+  // Headless Chrome versions differ in the window decoration/viewport height.
+  await driver.sendDevToolsCommand("Emulation.setDeviceMetricsOverride", {
+    width: 1440, height: 757, deviceScaleFactor: 1, mobile: false,
+  });
+  // Prevent initial marker transitions from being captured mid-animation.
+  await driver.sendDevToolsCommand("Emulation.setEmulatedMedia", {
+    features: [{ name: "prefers-reduced-motion", value: "reduce" }],
+  });
   const waitLoad = (ms = 800) => driver.sleep(ms);
   const hoverEvent = (title) => driver.executeScript(
     "const t = arguments[0];" +

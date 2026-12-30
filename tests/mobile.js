@@ -31,6 +31,11 @@ async function main() {
   options.addArguments("--no-sandbox");
   options.addArguments("--disable-dev-shm-usage");
   const driver = await new Builder().forBrowser("chrome").setChromeOptions(options).build();
+  // Use the advertised phone viewport rather than the browser window's
+  // outer dimensions, which vary across headless Chrome versions.
+  await driver.sendDevToolsCommand("Emulation.setDeviceMetricsOverride", {
+    width: 390, height: 844, deviceScaleFactor: 1, mobile: false,
+  });
   const waitLoad = (ms = 800) => driver.sleep(ms);
 
   try {

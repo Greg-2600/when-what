@@ -43,7 +43,6 @@ jobs:
         run: node tests/selenium.js
         env:
           SELENIUM_HEADLESS: "1"
-        continue-on-error: true
 
       - name: Dependency audit (fails only on high/critical)
         run: npm run audit
@@ -52,7 +51,6 @@ jobs:
         run: node tests/mobile.js
         env:
           SELENIUM_HEADLESS: "1"
-        continue-on-error: true
 
       - name: Upload visual-regression artifacts
         if: always()
@@ -62,14 +60,26 @@ jobs:
           path: tests/screenshots/
           if-no-files-found: ignore
 
+      - name: Start static server for Lighthouse
+        run: |
+          PORT=8080 nohup npm start > /tmp/lighthouse-server.log 2>&1 < /dev/null &
+          for attempt in $(seq 1 30); do
+            if curl --fail --silent --output /dev/null http://localhost:8080/timeline.html; then
+              echo "Lighthouse server is responding on port 8080."
+              exit 0
+            fi
+            sleep 1
+          done
+          cat /tmp/lighthouse-server.log
+          echo "Lighthouse server did not become ready." >&2
+          exit 1
+
       - name: Lighthouse budget (best effort)
         uses: treosh/lighthouse-ci-action@f7fbad214a576787230bb9581f4137bc3cbef008  # 13.9.0
         with:
           urls: |
             http://localhost:8080/timeline.html
-          startServerCommand: npx http-server . -p 8080 -s
           budgetPath: ./.lighthouse-budget.json
-        continue-on-error: true
 
   gitleaks:
     name: Secret scan (gitleaks, full git history)
