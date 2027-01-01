@@ -121,3 +121,109 @@ test("code after the media table is never evaluated or leaked into the output", 
 test("a timeline.js without the media table fails loudly", () => {
   assert.throws(() => runCredits("// no EVENT_MEDIA table here\n"), /EVENT_MEDIA/);
 });
+
+// Variant harness for error-path tests: lets each test inject a read or write
+// failure. Nothing on disk or network is touched.
+function runCreditsWithMocks({ source = "", readError = null, writeError = null } = {}) {
+  let written = null;
+  const mockFs = {
+    readFileSync() {
+      if (readError) throw readError;
+      return source;
+    },
+    writeFileSync(file, content) {
+      if (writeError) throw writeError;
+      written = content;
+    },
+  };
+  vm.runInNewContext(SCRIPT, {
+    console: { log() {} },
+    require(name) {
+      if (name === "fs") return mockFs;
+      throw new Error(`Unexpected module: ${name}`);
+    },
+  }, { filename: path.join(SCRIPT_DIR, "gen-credits.js") });
+  return { output: written };
+}
+
+test("duplicate titles collapse to the last definition and render once", () => {
+  // Hand-built source: JSON cannot express duplicate keys, and the object
+  // literal the generator evaluates keeps only the last one.
+  const source = "// hand-built duplicate keys\n"
+    + "const EVENT_MEDIA = {\n"
+    + '  "Dup": { caption: "first" },\n'
+    + '  "Dup": { caption: "second" },\n'
+    + "};\n";
+  const { logs, output } = runCredits(source);
+
+  assert.equal(output.split("<td>Dup</td>").length - 1, 1);
+  assert.ok(output.includes("<td>second</td>"));
+  assert.doesNotMatch(output, /first/);
+  assert.deepEqual(logs, [["wrote credits.html with", 1, "entries"]]);
+});
+
+test("a numeric caption is coerced to a string instead of crashing", () => {
+  const { output } = runCredits(timelineSource({ "Numeric": { caption: 42 } }));
+
+  assert.ok(output.includes("<td>42</td>"));
+});
+
+test("string and number entries inside more render as empty cells", () => {
+  const { output } = runCredits(timelineSource({
+    "Weird more": { caption: "c", more: ["plain string", 42] },
+  }));
+
+  assert.ok(output.includes("<td>c</td>"));
+  // Each shot without file or url contributes an em dash to the source cell.
+  assert.ok(output.includes("<td>—; —; —</td>"));
+});
+
+test("a non-array more field fails loudly", () => {
+  assert.throws(
+    () => runCredits(timelineSource({ "Bad": { more: "not-an-array" } })),
+    /map is not a function/
+  );
+});
+
+test("rows keep table insertion order and repeated runs are identical", () => {
+  const source = timelineSource({
+    "Zebra": { caption: "z" },
+    "Alpha": { caption: "a" },
+    "Mango": { caption: "m" },
+  });
+
+  const first = runCredits(source);
+  const second = runCredits(source);
+
+  assert.equal(first.output, second.output);
+  const iz = first.output.indexOf("<td>Zebra</td>");
+  const ia = first.output.indexOf("<td>Alpha</td>");
+  const im = first.output.indexOf("<td>Mango</td>");
+  assert.ok(iz >= 0 && ia > iz && im > ia);
+});
+
+test("an empty timeline.js fails loudly before anything is written", () => {
+  assert.throws(() => runCredits(""), /EVENT_MEDIA/);
+});
+
+test("an unterminated media table fails instead of emitting partial output", () => {
+  assert.throws(
+    () => runCredits('// no closing brace here\nconst EVENT_MEDIA = { "A": {\n'),
+    /EVENT_MEDIA/
+  );
+});
+
+test("an unreadable timeline.js propagates the read error", () => {
+  const err = Object.assign(new Error("ENOENT: no such file or directory"), { code: "ENOENT" });
+
+  assert.throws(() => runCreditsWithMocks({ readError: err }), /ENOENT/);
+});
+
+test("a failed credits.html write propagates the write error", () => {
+  const err = Object.assign(new Error("EACCES: permission denied"), { code: "EACCES" });
+
+  assert.throws(
+    () => runCreditsWithMocks({ source: timelineSource({ "Any": {} }), writeError: err }),
+    /EACCES/
+  );
+});
